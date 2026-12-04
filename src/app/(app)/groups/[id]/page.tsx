@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { deleteGroup, setUserGroup } from "@/app/actions";
+import { setUserGroup } from "@/app/actions";
+import { DeleteGroupButton } from "@/components/DeleteGroupButton";
 import { Avatar } from "@/components/Avatar";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { Select } from "@/components/Select";
@@ -38,9 +39,7 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
           </div>
           {group.description && <p className="mt-1 text-sm text-neutral-500">{group.description}</p>}
         </div>
-        <form action={deleteGroup.bind(null, id)}>
-          <button className="rounded-full px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10">ลบกลุ่ม</button>
-        </form>
+        <DeleteGroupButton groupId={id} groupName={group.name} taskCount={board.tasks.length} memberCount={group.members.length} />
       </div>
 
       <section className="card mb-8 p-5">
