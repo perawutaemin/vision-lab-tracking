@@ -32,8 +32,8 @@ export function RoleBadge({ role }: { role: BadgeRole }) {
 const DOT: Record<GroupRoleKey, string> = { LEAD: "bg-violet-500", DEPUTY: "bg-brand-blue", MEMBER: "bg-neutral-400" };
 
 /**
- * Role inside one group (หัวหน้าโปรเจ็ค / รองหัวหน้า / สมาชิก). Editable by the ผู้ดูแลหลัก or the group's หัวหน้า.
- * Appointing a new หัวหน้า turns the previous one into รองหัวหน้า (server side).
+ * Role inside one group. The ผู้ดูแลหลัก or the group's หัวหน้าโปรเจ็ค can switch others between
+ * รองหัวหน้า and สมาชิก. หัวหน้าโปรเจ็ค is the group's creator and is shown as a fixed badge.
  */
 export function GroupRoleSelect({
   userId,
@@ -60,7 +60,7 @@ export function GroupRoleSelect({
     return () => window.clearTimeout(t);
   }, [error]);
 
-  if (!canEdit) return <RoleBadge role={groupBadge(current)} />;
+  if (!canEdit || current === "LEAD") return <RoleBadge role={groupBadge(current)} />;
 
   return (
     <div className={`relative ${className}`}>
@@ -84,12 +84,7 @@ export function GroupRoleSelect({
             router.refresh();
           });
         }}
-        options={(["LEAD", "DEPUTY", "MEMBER"] as const).map((k) => ({
-          value: k,
-          label: GROUP_ROLE_LABEL[k],
-          dot: DOT[k],
-          hint: k === "LEAD" ? "1 คน/กลุ่ม" : undefined,
-        }))}
+        options={(["DEPUTY", "MEMBER"] as const).map((k) => ({ value: k, label: GROUP_ROLE_LABEL[k], dot: DOT[k] }))}
       />
       {error && (
         <p role="alert" className="absolute right-0 top-full z-10 mt-1 w-64 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs text-red-700 shadow-sm dark:bg-red-500/15 dark:text-red-300">

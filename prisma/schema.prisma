@@ -20,6 +20,7 @@ model User {
   attachments  Attachment[]
   activities   Activity[]
   memberships  Membership[]
+  createdGroups Group[]     @relation("GroupCreatedBy")
   notificationsReadAt DateTime?
   createdAt    DateTime     @default(now())
 }
@@ -29,6 +30,9 @@ model Group {
   name        String
   description String?
   color       String   @default("blue")
+  /// หัวหน้าโปรเจ็ค = whoever created the group (fixed).
+  createdById String?
+  createdBy   User?    @relation("GroupCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   memberships Membership[]
   tasks       Task[]
   createdAt   DateTime @default(now())

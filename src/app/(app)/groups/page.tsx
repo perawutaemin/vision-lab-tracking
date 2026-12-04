@@ -17,6 +17,7 @@ export default async function GroupsPage() {
       where: await visibleGroupsWhere(me),
       orderBy: { name: "asc" },
       include: {
+        createdBy: { select: { id: true, name: true, avatarKey: true } },
         memberships: { include: { user: { select: { id: true, name: true, avatarKey: true } } } },
         _count: { select: { tasks: true } },
       },
@@ -53,6 +54,8 @@ export default async function GroupsPage() {
         <div className="grid gap-3 md:grid-cols-2">
           {groups.map((g) => {
             const members = [...g.memberships].sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.user.name.localeCompare(b.user.name, "th"));
+            // A ผู้ดูแลหลัก who created the group is its หัวหน้าโปรเจ็ค but isn't stored as a member.
+            if (g.createdBy && !members.some((m) => m.user.id === g.createdBy!.id)) members.unshift({ user: g.createdBy, role: "LEAD" } as (typeof members)[number]);
             return (
               <Link key={g.id} href={`/groups/${g.id}`} className="card p-5 transition hover:border-neutral-300 dark:hover:border-neutral-700">
                 <div className="flex items-start justify-between gap-3">

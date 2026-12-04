@@ -25,7 +25,7 @@ export async function logout() {
 
 // ---------- Groups ----------
 
-/** ผู้ดูแลหลัก or a ผู้ดูแลย่อย can create groups; a ผู้ดูแลย่อย becomes the new group's หัวหน้าโปรเจ็ค. */
+/** ผู้ดูแลหลัก or a ผู้ดูแลย่อย can create groups. Whoever creates a group is its หัวหน้าโปรเจ็ค, permanently. */
 export async function createGroup(formData: FormData): Promise<ActionResult> {
   const me = await requireUser();
   if (!canCreateGroup(me)) return { ok: false, error: "บัญชีนี้สร้างกลุ่มไม่ได้" };
@@ -37,12 +37,14 @@ export async function createGroup(formData: FormData): Promise<ActionResult> {
   const members = memberIds.length
     ? await prisma.user.findMany({ where: { id: { in: memberIds }, role: { not: "ADMIN" }, NOT: { id: me.id } }, select: { id: true } })
     : [];
-  const creatorIsLead = me.role === "LEAD";
+  // ผู้ดูแลหลัก are implicitly in every group, so only a ผู้ดูแลย่อย creator gets a stored LEAD membership.
+  const creatorIsLead = me.role !== "ADMIN";
   const group = await prisma.group.create({
     data: {
       name,
       description: optional(formData.get("description")),
       color: color in GROUP_COLORS ? color : "blue",
+      createdById: me.id,
       memberships: {
         create: [...(creatorIsLead ? [{ userId: me.id, role: "LEAD" }] : []), ...members.map((m) => ({ userId: m.id, role: "MEMBER" }))],
       },
@@ -93,43 +95,31 @@ export async function removeFromGroup(userId: string, groupId: string) {
     include: { user: { select: { name: true } }, group: { select: { name: true } } },
   });
   if (!m) return;
+  if (m.role === "LEAD") throw new Forbidden("นำหัวหน้าโปรเจ็ค (คนสร้างกลุ่ม) ออกไม่ได้");
   if (myRole === "DEPUTY" && m.role !== "MEMBER") throw new Forbidden("รองหัวหน้านำออกได้เฉพาะสมาชิกทั่วไป");
-  if (myRole === "LEAD" && userId === me.id) throw new Forbidden("หัวหน้าโปรเจ็คออกจากกลุ่มเองไม่ได้ ให้โอนหัวหน้าก่อน");
   await prisma.membership.delete({ where: { userId_groupId: { userId, groupId } } });
   await logActivity(me.id, "member.removed", `นำ ${m.user.name} ออกจากกลุ่ม ${m.group.name}`, groupHref(groupId), groupId);
   done();
 }
 
 /**
- * Set someone's role inside a group. Only ผู้ดูแลหลัก or the group's หัวหน้าโปรเจ็ค.
- * A group has one หัวหน้าโปรเจ็ค: appointing a new one turns the previous one into รองหัวหน้า.
+ * Set someone's role inside a group: รองหัวหน้า or สมาชิก. Only ผู้ดูแลหลัก or the group's หัวหน้าโปรเจ็ค.
+ * หัวหน้าโปรเจ็ค is always the group's creator and can't be assigned or changed.
  */
 export async function setMemberRole(userId: string, groupId: string, role: GroupRoleKey): Promise<ActionResult> {
   const me = await requireUser();
   const myRole = await groupRoleOf(me, groupId);
   if (!canManageGroup(myRole)) return { ok: false, error: "เฉพาะหัวหน้าโปรเจ็คหรือผู้ดูแลหลักเท่านั้น" };
-  if (!["LEAD", "DEPUTY", "MEMBER"].includes(role)) return { ok: false, error: "บทบาทไม่ถูกต้อง" };
+  if (role !== "DEPUTY" && role !== "MEMBER") return { ok: false, error: "หัวหน้าโปรเจ็คคือคนที่สร้างกลุ่ม เปลี่ยนไม่ได้" };
   const m = await prisma.membership.findUnique({
     where: { userId_groupId: { userId, groupId } },
     include: { user: { select: { name: true } }, group: { select: { name: true } } },
   });
   if (!m) return { ok: false, error: "คนนี้ไม่ได้อยู่ในกลุ่ม" };
+  if (m.role === "LEAD") return { ok: false, error: "หัวหน้าโปรเจ็คคือคนที่สร้างกลุ่ม เปลี่ยนไม่ได้" };
   if (m.role === role) return { ok: true, id: userId };
-  if (myRole === "LEAD" && userId === me.id) return { ok: false, error: "เปลี่ยนบทบาทตัวเองไม่ได้ ถ้าจะโอนหัวหน้า ให้ตั้งคนอื่นเป็นหัวหน้าโปรเจ็ค" };
-
-  await prisma.$transaction([
-    ...(role === "LEAD"
-      ? [prisma.membership.updateMany({ where: { groupId, role: "LEAD", NOT: { userId } }, data: { role: "DEPUTY" } })]
-      : []),
-    prisma.membership.update({ where: { userId_groupId: { userId, groupId } }, data: { role } }),
-  ]);
-  await logActivity(
-    me.id,
-    "group.role",
-    `ตั้ง ${m.user.name} เป็น${GROUP_ROLE_LABEL[role]}ของกลุ่ม ${m.group.name}`,
-    groupHref(groupId),
-    groupId,
-  );
+  await prisma.membership.update({ where: { userId_groupId: { userId, groupId } }, data: { role } });
+  await logActivity(me.id, "group.role", `ตั้ง ${m.user.name} เป็น${GROUP_ROLE_LABEL[role]}ของกลุ่ม ${m.group.name}`, groupHref(groupId), groupId);
   done();
   return { ok: true, id: userId };
 }

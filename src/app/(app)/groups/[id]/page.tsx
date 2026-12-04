@@ -32,7 +32,10 @@ export default async function GroupPage({
 
   const group = await prisma.group.findUnique({
     where: { id },
-    include: { memberships: { include: { user: { include: { _count: { select: { createdTasks: true, memberships: true } } } } } } },
+    include: {
+      createdBy: { select: { id: true, name: true, avatarKey: true } },
+      memberships: { include: { user: { include: { _count: { select: { createdTasks: true, memberships: true } } } } } },
+    },
   });
   if (!group) notFound();
 
@@ -42,7 +45,9 @@ export default async function GroupPage({
   const members = group.memberships
     .map((m) => ({ ...m.user, groupRole: m.role as GroupRoleKey, otherGroups: m.user._count.memberships - 1 }))
     .sort((a, b) => ROLE_ORDER[a.groupRole] - ROLE_ORDER[b.groupRole] || a.name.localeCompare(b.name, "th"));
-  const leaders = members.filter((m) => m.groupRole !== "MEMBER");
+  // หัวหน้าโปรเจ็ค = the group's creator (fixed); then any รองหัวหน้า.
+  const lead = group.createdBy;
+  const deputies = members.filter((m) => m.groupRole === "DEPUTY");
 
   const [board, available, mainAdmins] = await Promise.all([
     getBoardData({ groupId: id }),
@@ -61,9 +66,9 @@ export default async function GroupPage({
   const pct = board.tasks.length ? Math.round((done / board.tasks.length) * 100) : 0;
   const color = groupColor(group.color);
 
-  /** Who may remove this member: ผู้ดูแลหลัก/หัวหน้า anyone (not themselves), รองหัวหน้า only ordinary members. */
+  /** Who may remove this member: never the หัวหน้าโปรเจ็ค (creator); รองหัวหน้า only ordinary members. */
   const canRemove = (m: (typeof members)[number]) =>
-    manageMembers && m.id !== me.id && (myRole === "ADMIN" || myRole === "LEAD" || m.groupRole === "MEMBER");
+    manageMembers && m.id !== me.id && m.groupRole !== "LEAD" && (myRole === "ADMIN" || myRole === "LEAD" || m.groupRole === "MEMBER");
 
   const tabClass = (active: boolean) =>
     `relative flex h-11 items-center gap-2 px-1 text-sm transition ${
@@ -89,18 +94,20 @@ export default async function GroupPage({
           </div>
           {group.description && <p className="mt-1 text-sm text-neutral-500">{group.description}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            {leaders.map((m) => (
+            {lead && (
+              <span className="inline-flex items-center gap-1.5">
+                <Avatar name={lead.name} src={avatarUrl(lead.avatarKey)} size="sm" />
+                <span className="font-medium">{lead.name}</span>
+                <RoleBadge role="lead" />
+              </span>
+            )}
+            {deputies.map((m) => (
               <span key={m.id} className="inline-flex items-center gap-1.5">
                 <Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />
                 <span className="font-medium">{m.name}</span>
-                <RoleBadge role={groupBadge(m.groupRole)} />
+                <RoleBadge role="deputy" />
               </span>
             ))}
-            {!leaders.some((m) => m.groupRole === "LEAD") && (
-              <span className="text-xs text-neutral-400">
-                ยังไม่มีหัวหน้าโปรเจ็ค{manageGroup ? " · ตั้งได้ในแท็บสมาชิก" : ""}
-              </span>
-            )}
           </div>
         </div>
 
@@ -161,7 +168,10 @@ export default async function GroupPage({
                   <p className="truncate text-sm font-medium">{a.name}</p>
                   <p className="truncate text-xs text-neutral-500">อยู่ทุกกลุ่มอัตโนมัติ</p>
                 </div>
-                <RoleBadge role="main" />
+                <div className="flex flex-wrap justify-end gap-1">
+                  {a.id === group.createdById && <RoleBadge role="lead" />}
+                  <RoleBadge role="main" />
+                </div>
               </li>
             ))}
             {members.map((m) => (
