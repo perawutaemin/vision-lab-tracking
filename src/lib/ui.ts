@@ -1,0 +1,31 @@
+export const STATUSES = [
+  { key: "TODO", label: "To Do", dot: "bg-neutral-400" },
+  { key: "DOING", label: "Doing", dot: "bg-blue-500" },
+  { key: "REVIEW", label: "Review", dot: "bg-amber-500" },
+  { key: "DONE", label: "Done", dot: "bg-emerald-500" },
+] as const;
+
+export type StatusKey = (typeof STATUSES)[number]["key"];
+
+export function isStatus(value: string): value is StatusKey {
+  return STATUSES.some((s) => s.key === value);
+}
+
+// Full class strings so Tailwind keeps them.
+export const GROUP_COLORS: Record<string, { dot: string; chip: string; label: string }> = {
+  blue: { dot: "bg-blue-500", chip: "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300", label: "ฟ้า" },
+  emerald: { dot: "bg-emerald-500", chip: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300", label: "เขียว" },
+  violet: { dot: "bg-violet-500", chip: "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300", label: "ม่วง" },
+  amber: { dot: "bg-amber-500", chip: "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300", label: "เหลือง" },
+  rose: { dot: "bg-rose-500", chip: "bg-rose-50 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300", label: "ชมพู" },
+  cyan: { dot: "bg-cyan-500", chip: "bg-cyan-50 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300", label: "ฟ้าอมเขียว" },
+};
+
+export function groupColor(color?: string | null) {
+  return GROUP_COLORS[color ?? ""] ?? GROUP_COLORS.blue;
+}
+
+export function initials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  return (parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "");
+}

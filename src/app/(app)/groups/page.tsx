@@ -1,0 +1,54 @@
+import Link from "next/link";
+import { createGroup } from "@/app/actions";
+import { Avatar } from "@/components/Avatar";
+import { PageHeader } from "@/components/PageHeader";
+import { prisma } from "@/lib/db";
+import { GROUP_COLORS, groupColor } from "@/lib/ui";
+
+export default async function GroupsPage() {
+  const groups = await prisma.group.findMany({
+    orderBy: { name: "asc" },
+    include: { members: { select: { id: true, name: true }, orderBy: { name: "asc" } }, _count: { select: { tasks: true } } },
+  });
+
+  return (
+    <>
+      <PageHeader title="กลุ่ม" subtitle={`${groups.length} กลุ่ม · ดูว่ากลุ่มไหนมีใครบ้าง`} />
+
+      <details className="card mb-6 p-4 [&_summary::-webkit-details-marker]:hidden">
+        <summary className="cursor-pointer list-none text-sm font-medium">＋ สร้างกลุ่มใหม่</summary>
+        <form action={createGroup} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto]">
+          <input name="name" required placeholder="ชื่อกลุ่ม" className="input" />
+          <input name="description" placeholder="คำอธิบาย (ไม่บังคับ)" className="input" />
+          <select name="color" className="input">
+            {Object.entries(GROUP_COLORS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          </select>
+          <button className="btn">สร้าง</button>
+        </form>
+      </details>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        {groups.map((g) => (
+          <Link key={g.id} href={`/groups/${g.id}`} className="card p-5 transition hover:border-neutral-300 dark:hover:border-neutral-700">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className={`h-2.5 w-2.5 rounded-full ${groupColor(g.color).dot}`} />
+                  <h2 className="font-medium">{g.name}</h2>
+                </div>
+                {g.description && <p className="mt-1 text-sm text-neutral-500">{g.description}</p>}
+              </div>
+              <span className="shrink-0 text-xs text-neutral-500">{g._count.tasks} งาน</span>
+            </div>
+            <ul className="mt-4 space-y-2">
+              {g.members.map((m) => (
+                <li key={m.id} className="flex items-center gap-2 text-sm"><Avatar name={m.name} size="sm" />{m.name}</li>
+              ))}
+              {g.members.length === 0 && <li className="text-sm text-neutral-400">ยังไม่มีสมาชิก</li>}
+            </ul>
+          </Link>
+        ))}
+      </div>
+    </>
+  );
+}
