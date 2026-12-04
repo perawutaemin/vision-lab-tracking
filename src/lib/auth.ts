@@ -13,6 +13,8 @@ export async function getCurrentUser() {
 /** Every protected page and server action must call this; middleware alone is not enough. */
 export async function requireAdmin() {
   const user = await getCurrentUser();
-  if (!user || user.role !== "ADMIN") redirect("/login");
+  // Go through /logout (not /login) so a stale-but-validly-signed cookie is cleared;
+  // otherwise middleware would bounce /login back to / forever.
+  if (!user || user.role !== "ADMIN") redirect("/logout");
   return user;
 }

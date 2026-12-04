@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { logout } from "@/app/actions";
 import { groupColor } from "@/lib/ui";
 import { Avatar } from "./Avatar";
+import { Logo } from "./Logo";
 
 type Props = {
   admin: { name: string; email: string };
@@ -37,7 +38,7 @@ export function Sidebar({ admin, groups }: Props) {
         <button onClick={() => setOpen(true)} aria-label="เปิดเมนู" className="rounded-lg p-2 hover:bg-neutral-100 dark:hover:bg-neutral-800">
           ☰
         </button>
-        <span className="font-semibold">Vision Lab</span>
+        <Link href="/" aria-label="หน้าแรก"><Logo className="h-6 w-auto" /></Link>
       </div>
 
       {open && <div className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={() => setOpen(false)} />}
@@ -47,10 +48,9 @@ export function Sidebar({ admin, groups }: Props) {
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex items-center gap-2 px-4 pb-2 pt-4">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-neutral-900 text-sm text-white dark:bg-white dark:text-neutral-900">👁️</span>
-          <span className="font-semibold">Vision Lab</span>
-        </div>
+        <Link href="/" aria-label="หน้าแรก" className="flex items-center px-5 pb-3 pt-5">
+          <Logo className="h-9 w-auto" priority />
+        </Link>
 
         <div className="px-3 py-2">
           <Link href="/board" className="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2 text-sm hover:bg-neutral-200/50 dark:border-neutral-800 dark:hover:bg-neutral-800/60">

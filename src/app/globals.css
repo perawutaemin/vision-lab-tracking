@@ -8,12 +8,12 @@ body { @apply bg-white text-neutral-900 antialiased dark:bg-neutral-900 dark:tex
 @layer components {
   .input {
     @apply w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none transition
-      placeholder:text-neutral-400 focus:border-neutral-500 focus:ring-2 focus:ring-neutral-200
+      placeholder:text-neutral-400 focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20
       dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 dark:focus:ring-neutral-700;
   }
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition
-      hover:bg-neutral-700 disabled:opacity-60 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-brand-navy px-4 py-2 text-sm font-medium text-white transition
+      hover:bg-brand-navy/90 disabled:opacity-60 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200;
   }
   .btn-ghost {
     @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-neutral-300 px-4 py-2 text-sm font-medium transition

@@ -5,6 +5,9 @@ export default {
   darkMode: "media",
   theme: {
     extend: {
+      colors: {
+        brand: { navy: "#11213E", blue: "#056FD6" },
+      },
       fontFamily: {
         sans: ["ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Noto Sans Thai", "Sarabun", "sans-serif"],
       },
