@@ -6,7 +6,7 @@ import { BackLink } from "@/components/BackLink";
 import { GroupChip } from "@/components/GroupChip";
 import { Select } from "@/components/Select";
 import { prisma } from "@/lib/db";
-import { STATUSES, groupColor } from "@/lib/ui";
+import { STATUSES, avatarUrl, groupColor } from "@/lib/ui";
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -14,7 +14,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
     prisma.user.findUnique({
       where: { id },
       include: {
-        group: { include: { members: { select: { id: true, name: true }, orderBy: { name: "asc" } } } },
+        group: { include: { members: { select: { id: true, name: true, avatarKey: true }, orderBy: { name: "asc" } } } },
         tasks: { orderBy: { updatedAt: "desc" }, include: { group: true } },
       },
     }),
@@ -34,7 +34,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
       <BackLink href="/users" label="ผู้ใช้ทั้งหมด" />
 
       <section className="card mt-4 flex flex-wrap items-center gap-4 p-6">
-        <Avatar name={user.name} size="lg" />
+        <Avatar name={user.name} src={avatarUrl(user.avatarKey)} size="lg" />
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold">{user.name}</h1>
           <p className="text-sm text-neutral-500">{user.email}{user.studentId && ` · รหัส ${user.studentId}`}</p>
@@ -85,7 +85,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             {teammates.map((m) => (
               <li key={m.id}>
                 <Link href={`/users/${m.id}`} className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
-                  <Avatar name={m.name} size="sm" />{m.name}
+                  <Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />{m.name}
                 </Link>
               </li>
             ))}

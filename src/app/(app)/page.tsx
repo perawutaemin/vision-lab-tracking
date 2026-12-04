@@ -1,76 +1,264 @@
 import Link from "next/link";
+import { AlertCircle, ArrowUpRight, CalendarClock, CheckCircle2, ListTodo, Sparkles, UsersRound, Users } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
-import { PageHeader } from "@/components/PageHeader";
 import { prisma } from "@/lib/db";
-import { STATUSES, groupColor } from "@/lib/ui";
+import { STATUSES, avatarUrl, groupColor } from "@/lib/ui";
+
+const DAY = 24 * 60 * 60 * 1000;
+
+function relativeTime(date: Date, now: Date) {
+  const diff = now.getTime() - date.getTime();
+  const min = Math.round(diff / 60000);
+  if (min < 1) return "เมื่อสักครู่";
+  if (min < 60) return `${min} นาทีที่แล้ว`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr} ชั่วโมงที่แล้ว`;
+  const d = Math.round(hr / 24);
+  if (d < 30) return `${d} วันที่แล้ว`;
+  return date.toLocaleDateString("th-TH", { day: "numeric", month: "short" });
+}
+
+function dueLabel(due: Date, today: Date) {
+  const days = Math.round((due.getTime() - today.getTime()) / DAY);
+  if (days < 0) return { text: `เลยกำหนด ${-days} วัน`, overdue: true };
+  if (days === 0) return { text: "วันนี้", overdue: false };
+  if (days === 1) return { text: "พรุ่งนี้", overdue: false };
+  return { text: `อีก ${days} วัน`, overdue: false };
+}
 
 export default async function DashboardPage() {
-  const [memberCount, groups, byStatus, unassigned] = await Promise.all([
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  const [memberCount, ungrouped, groups, byStatus, upcoming, recent] = await Promise.all([
     prisma.user.count({ where: { role: "MEMBER" } }),
+    prisma.user.count({ where: { role: "MEMBER", groupId: null } }),
     prisma.group.findMany({
       orderBy: { name: "asc" },
-      include: { members: { select: { id: true, name: true } }, tasks: { select: { status: true } } },
+      include: {
+        members: { select: { id: true, name: true, avatarKey: true }, orderBy: { name: "asc" } },
+        tasks: { select: { status: true } },
+      },
     }),
     prisma.task.groupBy({ by: ["status"], _count: true }),
-    prisma.user.count({ where: { role: "MEMBER", groupId: null } }),
+    prisma.task.findMany({
+      where: { status: { not: "DONE" }, dueDate: { not: null } },
+      orderBy: { dueDate: "asc" },
+      take: 6,
+      include: { group: { select: { id: true, name: true, color: true } } },
+    }),
+    prisma.task.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 6,
+      include: {
+        group: { select: { id: true, name: true, color: true } },
+        createdBy: { select: { name: true, avatarKey: true } },
+        _count: { select: { attachments: true } },
+      },
+    }),
   ]);
-  const count = (s: string) => byStatus.find((b) => b.status === s)?._count ?? 0;
 
-  const stats = [
-    { label: "สมาชิก", value: memberCount, href: "/users" },
-    { label: "กลุ่มวิจัย", value: groups.length, href: "/groups" },
-    { label: "งานที่กำลังทำ", value: count("DOING"), href: "/groups" },
-    { label: "งานเสร็จแล้ว", value: count("DONE"), href: "/groups" },
+  const count = (s: string) => byStatus.find((b) => b.status === s)?._count ?? 0;
+  const total = byStatus.reduce((n, b) => n + b._count, 0);
+  const done = count("DONE");
+  const open = total - done;
+  const completion = total ? Math.round((done / total) * 100) : 0;
+
+  const kpis = [
+    { label: "สมาชิก", value: memberCount, icon: Users, href: "/users" },
+    { label: "กลุ่มวิจัย", value: groups.length, icon: UsersRound, href: "/groups" },
+    { label: "งานที่ยังไม่เสร็จ", value: open, icon: ListTodo, href: "/groups" },
+    { label: "เสร็จแล้ว", value: `${completion}%`, sub: `${done} จาก ${total} งาน`, icon: CheckCircle2, href: "/groups" },
   ];
 
   return (
     <>
-      <PageHeader title="สวัสดีครับอาจารย์ 👋" subtitle="ภาพรวมของแล็บวันนี้" />
+      <div className="mb-8">
+        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+        <p className="mt-1 text-sm text-neutral-500">
+          {now.toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+        </p>
+      </div>
 
+      {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map((s) => (
-          <Link key={s.label} href={s.href} className="card p-5 transition hover:border-neutral-300 dark:hover:border-neutral-700">
-            <p className="text-sm text-neutral-500">{s.label}</p>
-            <p className="mt-1 text-3xl font-semibold tabular-nums">{s.value}</p>
+        {kpis.map(({ label, value, sub, icon: Icon, href }) => (
+          <Link key={label} href={href} className="card group p-5 transition hover:border-neutral-300 hover:shadow-sm dark:hover:border-neutral-700">
+            <div className="flex items-center justify-between text-sm text-neutral-500">
+              {label}
+              <Icon size={18} className="text-neutral-400 transition group-hover:text-brand-blue" />
+            </div>
+            <p className="mt-2 text-3xl font-semibold tabular-nums tracking-tight">{value}</p>
+            {sub && <p className="mt-0.5 text-xs text-neutral-500">{sub}</p>}
           </Link>
         ))}
       </div>
 
-      {unassigned > 0 && (
-        <Link href="/users?group=none" className="mt-3 block rounded-2xl bg-amber-50 px-5 py-3 text-sm text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
-          มีสมาชิก {unassigned} คนที่ยังไม่มีกลุ่ม →
+      {ungrouped > 0 && (
+        <Link
+          href="/users?group=none"
+          className="mt-3 flex items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+        >
+          <AlertCircle size={16} className="shrink-0" />
+          มีสมาชิก {ungrouped} คนที่ยังไม่มีกลุ่ม
+          <ArrowUpRight size={15} className="ml-auto" />
         </Link>
       )}
 
-      <h2 className="mb-3 mt-10 text-lg font-semibold">กลุ่มวิจัย</h2>
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-        {groups.map((g) => {
-          const done = g.tasks.filter((t) => t.status === "DONE").length;
-          const pct = g.tasks.length ? Math.round((done / g.tasks.length) * 100) : 0;
-          return (
-            <Link key={g.id} href={`/groups/${g.id}`} className="card p-5 transition hover:border-neutral-300 dark:hover:border-neutral-700">
-              <div className="flex items-center gap-2">
-                <span className={`h-2.5 w-2.5 rounded-full ${groupColor(g.color).dot}`} />
-                <h3 className="font-medium">{g.name}</h3>
-              </div>
-              <div className="mt-4 flex -space-x-2">
-                {g.members.slice(0, 6).map((m) => (
-                  <span key={m.id} className="rounded-full ring-2 ring-white dark:ring-neutral-900"><Avatar name={m.name} /></span>
-                ))}
-                {g.members.length === 0 && <span className="text-sm text-neutral-400">ยังไม่มีสมาชิก</span>}
-              </div>
-              <div className="mt-4">
-                <div className="flex justify-between text-xs text-neutral-500">
-                  <span>{STATUSES.map((s) => `${s.label} ${g.tasks.filter((t) => t.status === s.key).length}`).join(" · ")}</span>
-                  <span>{pct}%</span>
-                </div>
-                <div className="mt-1.5 h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800">
-                  <div className={`h-1.5 rounded-full ${groupColor(g.color).dot}`} style={{ width: `${pct}%` }} />
-                </div>
-              </div>
-            </Link>
-          );
-        })}
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        {/* Group progress */}
+        <section className="card p-5 lg:col-span-2">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="font-semibold">ความคืบหน้าแต่ละกลุ่ม</h2>
+            <Link href="/groups" className="text-sm text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100">ดูทั้งหมด</Link>
+          </div>
+          {groups.length === 0 ? (
+            <p className="py-8 text-center text-sm text-neutral-400">ยังไม่มีกลุ่ม</p>
+          ) : (
+            <ul className="space-y-1">
+              {groups.map((g) => {
+                const gDone = g.tasks.filter((t) => t.status === "DONE").length;
+                const gTotal = g.tasks.length;
+                const pct = gTotal ? Math.round((gDone / gTotal) * 100) : 0;
+                const c = groupColor(g.color);
+                return (
+                  <li key={g.id}>
+                    <Link href={`/groups/${g.id}`} className="-mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-xl px-2 py-3 transition hover:bg-neutral-50 sm:grid-cols-[12rem_minmax(0,1fr)_auto] dark:hover:bg-neutral-800/50">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${c.dot}`} />
+                        <span className="truncate text-sm font-medium">{g.name}</span>
+                      </div>
+                      <div className="order-3 col-span-2 sm:order-none sm:col-span-1" title={`${g.name}: เสร็จ ${gDone} จาก ${gTotal} งาน (${pct}%)`}>
+                        <div className="h-2 rounded-full bg-neutral-100 dark:bg-neutral-800">
+                          <div className={`h-2 rounded-full ${c.dot}`} style={{ width: `${Math.max(pct, gTotal ? 2 : 0)}%` }} />
+                        </div>
+                        <p className="mt-1 text-xs text-neutral-500">
+                          เสร็จ {gDone}/{gTotal} · {STATUSES.filter((s) => s.key !== "DONE").map((s) => `${s.label} ${g.tasks.filter((t) => t.status === s.key).length}`).join(" · ")}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="hidden -space-x-2 md:flex">
+                          {g.members.slice(0, 4).map((m) => (
+                            <span key={m.id} className="rounded-full ring-2 ring-white dark:ring-neutral-900">
+                              <Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />
+                            </span>
+                          ))}
+                        </div>
+                        <span className="w-10 text-right text-sm font-semibold tabular-nums">{pct}%</span>
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        {/* Status breakdown */}
+        <section className="card p-5">
+          <h2 className="mb-4 font-semibold">สถานะงานทั้งหมด</h2>
+          <ul className="space-y-3">
+            {STATUSES.map((s) => {
+              const n = count(s.key);
+              const pct = total ? Math.round((n / total) * 100) : 0;
+              return (
+                <li key={s.key} title={`${s.label}: ${n} งาน (${pct}%)`}>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="flex items-center gap-2">
+                      <span className={`h-2 w-2 rounded-full ${s.dot}`} />
+                      {s.label}
+                    </span>
+                    <span className="tabular-nums">
+                      <span className="font-semibold">{n}</span>
+                      <span className="ml-1.5 text-xs text-neutral-500">{pct}%</span>
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800">
+                    <div className="h-1.5 rounded-full bg-neutral-400 dark:bg-neutral-500" style={{ width: `${pct}%` }} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-4 border-t border-neutral-100 pt-3 text-xs text-neutral-500 dark:border-neutral-800">รวม {total} งาน</p>
+        </section>
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        {/* Upcoming deadlines */}
+        <section className="card p-5">
+          <h2 className="mb-3 flex items-center gap-2 font-semibold">
+            <CalendarClock size={18} className="text-neutral-400" />
+            ใกล้กำหนดส่ง
+          </h2>
+          {upcoming.length === 0 ? (
+            <p className="py-8 text-center text-sm text-neutral-400">ยังไม่มีงานที่ตั้งกำหนดส่ง</p>
+          ) : (
+            <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+              {upcoming.map((t) => {
+                const due = dueLabel(t.dueDate!, today);
+                return (
+                  <li key={t.id}>
+                    <Link href={t.group ? `/groups/${t.group.id}` : "/groups"} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 transition hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${t.group ? groupColor(t.group.color).dot : "bg-neutral-300"}`} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm">{t.title}</p>
+                        <p className="truncate text-xs text-neutral-500">
+                          {t.group?.name ?? "ไม่มีกลุ่ม"} · {t.dueDate!.toLocaleDateString("th-TH", { day: "numeric", month: "short" })}
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+                          due.overdue ? "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300" : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+                        }`}
+                      >
+                        {due.overdue && <AlertCircle size={12} />}
+                        {due.text}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        {/* Recent cards */}
+        <section className="card p-5">
+          <h2 className="mb-3 flex items-center gap-2 font-semibold">
+            <Sparkles size={18} className="text-neutral-400" />
+            การ์ดล่าสุด
+          </h2>
+          {recent.length === 0 ? (
+            <p className="py-8 text-center text-sm text-neutral-400">ยังไม่มีการ์ด</p>
+          ) : (
+            <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+              {recent.map((t) => {
+                const status = STATUSES.find((s) => s.key === t.status);
+                return (
+                  <li key={t.id}>
+                    <Link href={t.group ? `/groups/${t.group.id}` : "/groups"} className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-2.5 transition hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
+                      {t.createdBy ? <Avatar name={t.createdBy.name} src={avatarUrl(t.createdBy.avatarKey)} /> : <span className="h-8 w-8 shrink-0 rounded-full bg-neutral-200 dark:bg-neutral-700" />}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm">{t.title}</p>
+                        <p className="truncate text-xs text-neutral-500">
+                          {t.createdBy?.name ?? "ไม่ทราบ"} · {relativeTime(t.createdAt, now)}
+                          {t.group && ` · ${t.group.name}`}
+                        </p>
+                      </div>
+                      {status && (
+                        <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-neutral-500">
+                          <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
+                          {status.label}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
     </>
   );

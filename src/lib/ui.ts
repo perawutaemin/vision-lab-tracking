@@ -31,3 +31,8 @@ export function initials(name: string) {
   const parts = name.trim().split(/\s+/);
   return (parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "");
 }
+
+/** URL for a stored profile photo; the key changes on every upload, so it doubles as a cache-buster. */
+export function avatarUrl(key?: string | null) {
+  return key ? `/api/avatars/${key}` : null;
+}

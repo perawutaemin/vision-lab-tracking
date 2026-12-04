@@ -8,6 +8,7 @@ import {
   ChevronsUpDown,
   LayoutDashboard,
   LogOut,
+  UserRound,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -19,10 +20,11 @@ import {
 import { logout } from "@/app/actions";
 import { SIDEBAR_COOKIE, groupColor } from "@/lib/ui";
 import { Avatar } from "./Avatar";
+import { ProfileDialog } from "./ProfileDialog";
 import { Logo } from "./Logo";
 
 type Props = {
-  admin: { name: string; email: string };
+  admin: { name: string; email: string; avatarUrl: string | null };
   groups: { id: string; name: string; color: string; _count: { members: number } }[];
   counts: { members: number };
   initialCollapsed: boolean;
@@ -46,7 +48,7 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
   }
 
   const nav: { href: string; label: string; icon: LucideIcon; badge?: number }[] = [
-    { href: "/", label: "ภาพรวม", icon: LayoutDashboard },
+    { href: "/", label: "Dashboard", icon: LayoutDashboard },
     { href: "/groups", label: "กลุ่มวิจัย", icon: UsersRound, badge: groups.length },
     { href: "/users", label: "ผู้ใช้", icon: Users, badge: counts.members },
   ];
@@ -221,6 +223,7 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
 
 function AccountMenu({ admin, mini }: { admin: Props["admin"]; mini: boolean }) {
   const [open, setOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -244,11 +247,25 @@ function AccountMenu({ admin, mini }: { admin: Props["admin"]; mini: boolean }) 
             mini ? "left-0" : "inset-x-0 w-auto"
           }`}
         >
-          <div className="px-3 py-2">
-            <p className="truncate text-sm font-medium">{admin.name}</p>
-            <p className="truncate text-xs text-neutral-500">@{admin.email}</p>
+          <div className="flex items-center gap-3 px-3 py-2">
+            <Avatar name={admin.name} src={admin.avatarUrl} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{admin.name}</p>
+              <p className="truncate text-xs text-neutral-500">@{admin.email}</p>
+            </div>
           </div>
           <div className="my-1 h-px bg-neutral-100 dark:bg-neutral-800" />
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              setProfileOpen(true);
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          >
+            <UserRound size={16} />
+            แก้ไขโปรไฟล์
+          </button>
           <form action={logout}>
             <button
               role="menuitem"
@@ -269,7 +286,7 @@ function AccountMenu({ admin, mini }: { admin: Props["admin"]; mini: boolean }) 
           open ? "bg-neutral-200/60 dark:bg-neutral-800/70" : ""
         } ${mini ? "justify-center" : ""}`}
       >
-        <Avatar name={admin.name} />
+        <Avatar name={admin.name} src={admin.avatarUrl} />
         {!mini && (
           <>
             <div className="min-w-0 flex-1">
@@ -280,6 +297,7 @@ function AccountMenu({ admin, mini }: { admin: Props["admin"]; mini: boolean }) 
           </>
         )}
       </button>
+      <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} user={admin} />
     </div>
   );
 }

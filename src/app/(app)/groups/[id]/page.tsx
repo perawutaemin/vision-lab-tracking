@@ -9,7 +9,7 @@ import { KanbanBoard } from "@/components/KanbanBoard";
 import { Select } from "@/components/Select";
 import { prisma } from "@/lib/db";
 import { getBoardData } from "@/lib/queries";
-import { groupColor } from "@/lib/ui";
+import { avatarUrl, groupColor } from "@/lib/ui";
 
 export default async function GroupPage({
   params,
@@ -71,7 +71,7 @@ export default async function GroupPage({
           <Link href={`/groups/${id}?tab=members`} className="flex -space-x-2" title="ดูสมาชิก">
             {group.members.slice(0, 5).map((m) => (
               <span key={m.id} className="rounded-full ring-2 ring-white dark:ring-neutral-900">
-                <Avatar name={m.name} />
+                <Avatar name={m.name} src={avatarUrl(m.avatarKey)} />
               </span>
             ))}
           </Link>
@@ -124,7 +124,7 @@ export default async function GroupPage({
             {group.members.map((m) => (
               <li key={m.id} className="flex items-center gap-3 py-3">
                 <Link href={`/users/${m.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl hover:opacity-80">
-                  <Avatar name={m.name} />
+                  <Avatar name={m.name} src={avatarUrl(m.avatarKey)} />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{m.name}</p>
                     <p className="truncate text-xs text-neutral-500">

@@ -10,7 +10,7 @@ export async function getBoardData(where: Prisma.TaskWhereInput = {}) {
       include: {
         group: { select: { id: true, name: true, color: true } },
         assignee: { select: { id: true, name: true } },
-        createdBy: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true, avatarKey: true } },
         attachments: {
           orderBy: { createdAt: "asc" },
           select: { id: true, filename: true, mimeType: true, size: true, createdAt: true, uploadedBy: { select: { name: true } } },

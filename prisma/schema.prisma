@@ -14,6 +14,7 @@ model User {
   passwordHash String?
   role         String   @default("MEMBER") // ADMIN | MEMBER
   studentId    String?
+  avatarKey    String?      @unique // profile photo file in UPLOAD_DIR
   groupId      String?
   group        Group?   @relation(fields: [groupId], references: [id], onDelete: SetNull)
   tasks        Task[]       @relation("TaskAssignee")

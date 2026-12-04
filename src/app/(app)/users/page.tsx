@@ -5,7 +5,7 @@ import { Avatar } from "@/components/Avatar";
 import { GroupChip } from "@/components/GroupChip";
 import { PageHeader } from "@/components/PageHeader";
 import { Select } from "@/components/Select";
-import { groupColor } from "@/lib/ui";
+import { avatarUrl, groupColor } from "@/lib/ui";
 import { prisma } from "@/lib/db";
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; group?: string }> }) {
@@ -50,7 +50,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         {users.map((u) => (
           <div key={u.id} className="flex items-center gap-3 px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
             <Link href={`/users/${u.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-              <Avatar name={u.name} />
+              <Avatar name={u.name} src={avatarUrl(u.avatarKey)} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{u.name}</p>
                 <p className="truncate text-xs text-neutral-500">{u.email}{u.studentId && ` · ${u.studentId}`}</p>

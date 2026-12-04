@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createTask, deleteTask, moveTask, updateTask } from "@/app/actions";
-import { STATUSES, groupColor, type StatusKey } from "@/lib/ui";
+import { STATUSES, avatarUrl, groupColor, type StatusKey } from "@/lib/ui";
 import { Paperclip } from "lucide-react";
 import { Attachments, attachmentUrl, isPreviewableImage, type AttachmentInfo } from "./Attachments";
 import { Avatar } from "./Avatar";
@@ -19,7 +19,7 @@ export type BoardTask = {
   assigneeId: string | null;
   group: { id: string; name: string; color: string } | null;
   assignee: { id: string; name: string } | null;
-  createdBy: { id: string; name: string } | null;
+  createdBy: { id: string; name: string; avatarKey: string | null } | null;
   createdAt: string;
   updatedAt: string;
   attachments: AttachmentInfo[];
@@ -255,7 +255,7 @@ function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean 
           </span>
           {t.createdBy && (
             <span title={`ผู้สร้าง: ${t.createdBy.name}`}>
-              <Avatar name={t.createdBy.name} size="sm" />
+              <Avatar name={t.createdBy.name} src={avatarUrl(t.createdBy.avatarKey)} size="sm" />
             </span>
           )}
         </div>
@@ -347,7 +347,7 @@ function TaskDialog({ task, groups, lockGroup, onClose }: { task: BoardTask; gro
             <div className="mt-1 flex h-9 items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-sm text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-200">
               {task.createdBy ? (
                 <>
-                  <Avatar name={task.createdBy.name} size="sm" />
+                  <Avatar name={task.createdBy.name} src={avatarUrl(task.createdBy.avatarKey)} size="sm" />
                   <span className="truncate">{task.createdBy.name}</span>
                 </>
               ) : (

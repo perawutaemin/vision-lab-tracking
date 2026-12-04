@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { Sidebar } from "@/components/Sidebar";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { SIDEBAR_COOKIE } from "@/lib/ui";
+import { SIDEBAR_COOKIE, avatarUrl } from "@/lib/ui";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
@@ -18,7 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="md:flex">
       <Sidebar
-        admin={{ name: admin.name, email: admin.email }}
+        admin={{ name: admin.name, email: admin.email, avatarUrl: avatarUrl(admin.avatarKey) }}
         groups={groups}
         counts={{ members }}
         initialCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed"}

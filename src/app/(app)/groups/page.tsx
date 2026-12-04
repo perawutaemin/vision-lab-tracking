@@ -3,12 +3,12 @@ import { Avatar } from "@/components/Avatar";
 import { CreateGroupButton } from "@/components/CreateGroupDialog";
 import { PageHeader } from "@/components/PageHeader";
 import { prisma } from "@/lib/db";
-import { groupColor } from "@/lib/ui";
+import { avatarUrl, groupColor } from "@/lib/ui";
 
 export default async function GroupsPage() {
   const groups = await prisma.group.findMany({
     orderBy: { name: "asc" },
-    include: { members: { select: { id: true, name: true }, orderBy: { name: "asc" } }, _count: { select: { tasks: true } } },
+    include: { members: { select: { id: true, name: true, avatarKey: true }, orderBy: { name: "asc" } }, _count: { select: { tasks: true } } },
   });
 
   return (
@@ -31,7 +31,7 @@ export default async function GroupsPage() {
             </div>
             <ul className="mt-4 space-y-2">
               {g.members.map((m) => (
-                <li key={m.id} className="flex items-center gap-2 text-sm"><Avatar name={m.name} size="sm" />{m.name}</li>
+                <li key={m.id} className="flex items-center gap-2 text-sm"><Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />{m.name}</li>
               ))}
               {g.members.length === 0 && <li className="text-sm text-neutral-400">ยังไม่มีสมาชิก</li>}
             </ul>
