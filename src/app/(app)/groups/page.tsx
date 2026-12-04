@@ -59,12 +59,12 @@ export default async function GroupsPage() {
             const adminRole = new Map(g.memberships.filter((m) => m.user.role === "ADMIN").map((m) => [m.userId, m.role]));
             const admins = mainAdmins.map((a) => ({
               user: a,
-              badge: (a.id === g.createdById ? "lead" : adminRole.get(a.id) === "DEPUTY" ? "deputy" : "main") as BadgeRole,
+              badges: ["main", ...(a.id === g.createdById ? ["lead"] : adminRole.get(a.id) === "DEPUTY" ? ["deputy"] : [])] as BadgeRole[],
             }));
             const others = g.memberships
               .filter((m) => m.user.role !== "ADMIN")
               .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.user.name.localeCompare(b.user.name, "th"))
-              .map((m) => ({ user: m.user, badge: m.role === "MEMBER" ? null : groupBadge(m.role) }));
+              .map((m) => ({ user: m.user, badges: (m.role === "MEMBER" ? [] : [groupBadge(m.role)]) as BadgeRole[] }));
             const members = [...admins, ...others];
             return (
               <Link key={g.id} href={`/groups/${g.id}`} className="card p-5 transition hover:border-neutral-300 dark:hover:border-neutral-700">
@@ -79,11 +79,13 @@ export default async function GroupsPage() {
                   <span className="shrink-0 text-xs text-neutral-500">{g._count.tasks} งาน</span>
                 </div>
                 <ul className="mt-4 space-y-2">
-                  {members.slice(0, 6).map(({ user: m, badge }) => (
+                  {members.slice(0, 6).map(({ user: m, badges }) => (
                     <li key={m.id} className="flex items-center gap-2 text-sm">
                       <Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />
                       <span className="truncate">{m.name}</span>
-                      {badge && <RoleBadge role={badge} />}
+                      {badges.map((b) => (
+                        <RoleBadge key={b} role={b} />
+                      ))}
                     </li>
                   ))}
                   {members.length > 6 && <li className="text-xs text-neutral-500">และอีก {members.length - 6} คน</li>}

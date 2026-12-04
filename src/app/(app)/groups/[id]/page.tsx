@@ -105,6 +105,7 @@ export default async function GroupPage({
               <span className="inline-flex items-center gap-1.5">
                 <Avatar name={lead.name} src={avatarUrl(lead.avatarKey)} size="sm" />
                 <span className="font-medium">{lead.name}</span>
+                {mainAdmins.some((a) => a.id === lead.id) && <RoleBadge role="main" />}
                 <RoleBadge role="lead" />
               </span>
             )}
@@ -112,6 +113,7 @@ export default async function GroupPage({
               <span key={m.id} className="inline-flex items-center gap-1.5">
                 <Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />
                 <span className="font-medium">{m.name}</span>
+                {mainAdmins.some((a) => a.id === m.id) && <RoleBadge role="main" />}
                 <RoleBadge role="deputy" />
               </span>
             ))}
