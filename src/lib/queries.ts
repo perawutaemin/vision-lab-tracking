@@ -7,11 +7,25 @@ export async function getBoardData(where: Prisma.TaskWhereInput = {}) {
     prisma.task.findMany({
       where,
       orderBy: { position: "asc" },
-      include: { group: { select: { id: true, name: true, color: true } }, assignee: { select: { id: true, name: true } } },
+      include: {
+        group: { select: { id: true, name: true, color: true } },
+        assignee: { select: { id: true, name: true } },
+        createdBy: { select: { id: true, name: true } },
+        attachments: {
+          orderBy: { createdAt: "asc" },
+          select: { id: true, filename: true, mimeType: true, size: true, createdAt: true, uploadedBy: { select: { name: true } } },
+        },
+      },
     }),
     prisma.user.findMany({ where: { role: "MEMBER" }, select: { id: true, name: true, groupId: true }, orderBy: { name: "asc" } }),
     prisma.group.findMany({ select: { id: true, name: true, color: true }, orderBy: { name: "asc" } }),
   ]);
-  const boardTasks: BoardTask[] = tasks.map((t) => ({ ...t, dueDate: t.dueDate?.toISOString() ?? null }));
+  const boardTasks: BoardTask[] = tasks.map((t) => ({
+    ...t,
+    dueDate: t.dueDate?.toISOString() ?? null,
+    createdAt: t.createdAt.toISOString(),
+    updatedAt: t.updatedAt.toISOString(),
+    attachments: t.attachments.map((a) => ({ ...a, createdAt: a.createdAt.toISOString(), uploadedBy: a.uploadedBy?.name ?? null })),
+  }));
   return { tasks: boardTasks, members, groups };
 }

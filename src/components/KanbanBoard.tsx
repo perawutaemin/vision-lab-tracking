@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createTask, deleteTask, moveTask, updateTask } from "@/app/actions";
 import { STATUSES, groupColor, type StatusKey } from "@/lib/ui";
+import { Paperclip } from "lucide-react";
+import { Attachments, attachmentUrl, isPreviewableImage, type AttachmentInfo } from "./Attachments";
 import { Avatar } from "./Avatar";
 import { Select, type SelectOption } from "./Select";
 
@@ -17,6 +19,10 @@ export type BoardTask = {
   assigneeId: string | null;
   group: { id: string; name: string; color: string } | null;
   assignee: { id: string; name: string } | null;
+  createdBy: { id: string; name: string } | null;
+  createdAt: string;
+  updatedAt: string;
+  attachments: AttachmentInfo[];
 };
 type Option = { id: string; name: string; groupId?: string | null; color?: string };
 
@@ -42,7 +48,8 @@ type DragState = {
 export function KanbanBoard({ tasks: initial, members, groups, groupId }: Props) {
   const [tasks, setTasks] = useState(initial);
   const [drag, setDrag] = useState<DragState | null>(null);
-  const [editing, setEditing] = useState<BoardTask | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = editingId ? (tasks.find((t) => t.id === editingId) ?? null) : null;
   const [, startTransition] = useTransition();
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
@@ -178,9 +185,9 @@ export function KanbanBoard({ tasks: initial, members, groups, groupId }: Props)
                       onPointerDown={(e) => onPointerDown(e, t)}
                       onClick={() => {
                         if (suppressClick.current) suppressClick.current = false;
-                        else setEditing(t);
+                        else setEditingId(t.id);
                       }}
-                      onKeyDown={(e) => e.key === "Enter" && setEditing(t)}
+                      onKeyDown={(e) => e.key === "Enter" && setEditingId(t.id)}
                       className={`cursor-pointer rounded-xl border border-neutral-200 bg-white p-3 shadow-sm transition hover:border-neutral-300 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-neutral-600 ${
                         drag?.id === t.id ? "opacity-30" : ""
                       }`}
@@ -208,25 +215,43 @@ export function KanbanBoard({ tasks: initial, members, groups, groupId }: Props)
       )}
 
       {editing && (
-        <TaskDialog task={editing} members={members} groups={groups} lockGroup={!!groupId} onClose={() => setEditing(null)} />
+        <TaskDialog key={editing.id} task={editing} members={members} groups={groups} lockGroup={!!groupId} onClose={() => setEditingId(null)} />
       )}
     </>
   );
 }
 
 function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean }) {
+  const cover = t.attachments.find(isPreviewableImage);
+  const fileCount = t.attachments.length;
   return (
     <>
+      {cover && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={attachmentUrl(cover.id)}
+          alt=""
+          draggable={false}
+          loading="lazy"
+          className="-mx-3 -mt-3 mb-3 h-32 w-[calc(100%+1.5rem)] max-w-none rounded-t-xl object-cover"
+        />
+      )}
       {showGroup && t.group && (
         <span className={`mb-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${groupColor(t.group.color).chip}`}>
           {t.group.name}
         </span>
       )}
       <p className="text-sm leading-snug">{t.title}</p>
-      {(t.assignee || t.dueDate) && (
-        <div className="mt-3 flex items-center justify-between">
-          <span className="text-xs text-neutral-500">
-            {t.dueDate && `📅 ${new Date(t.dueDate).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}`}
+      {(t.assignee || t.dueDate || fileCount > 0) && (
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-3 text-xs text-neutral-500">
+            {t.dueDate && <span>📅 {new Date(t.dueDate).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</span>}
+            {fileCount > 0 && (
+              <span className="inline-flex items-center gap-0.5" title={`${fileCount} ไฟล์แนบ`}>
+                <Paperclip size={12} />
+                {fileCount}
+              </span>
+            )}
           </span>
           {t.assignee && <Avatar name={t.assignee.name} size="sm" />}
         </div>
@@ -303,8 +328,17 @@ function TaskDialog({ task, members, groups, lockGroup, onClose }: { task: Board
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={onClose}>
-      <div className="card w-full max-w-lg p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="card max-h-[92dvh] w-full max-w-2xl overflow-y-auto p-5 shadow-xl sm:p-6" onClick={(e) => e.stopPropagation()}>
         <input value={title} onChange={(e) => setTitle(e.target.value)} className="w-full bg-transparent text-lg font-semibold outline-none" />
+        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
+          {task.createdBy && (
+            <>
+              <Avatar name={task.createdBy.name} size="sm" />
+              เพิ่มโดย <span className="font-medium text-neutral-700 dark:text-neutral-300">{task.createdBy.name}</span> ·
+            </>
+          )}
+          {new Date(task.createdAt).toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+        </p>
         <textarea
           value={description}
           onChange={(e) => setDescription(e.target.value)}
@@ -326,6 +360,7 @@ function TaskDialog({ task, members, groups, lockGroup, onClose }: { task: Board
             <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="input mt-1" />
           </label>
         </div>
+        <Attachments taskId={task.id} attachments={task.attachments} />
         <div className="mt-5 flex items-center justify-between">
           <button
             disabled={pending}

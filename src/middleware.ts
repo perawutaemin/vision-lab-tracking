@@ -12,6 +12,8 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // Skip Next internals and public static assets (logo, favicon) so they load on the login page too.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)"],
+  // Skip Next internals, public static assets (logo, favicon) so they load on the login page, and /api:
+  // API routes check the session themselves and return 401, and running middleware on them would cap
+  // upload bodies at 10 MB.
+  matcher: ["/((?!api/|_next/static|_next/image|favicon.ico|icon.png|.*\\.(?:png|jpg|jpeg|svg|webp|ico)$).*)"],
 };

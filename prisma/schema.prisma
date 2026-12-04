@@ -16,8 +16,10 @@ model User {
   studentId    String?
   groupId      String?
   group        Group?   @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  tasks        Task[]
-  createdAt    DateTime @default(now())
+  tasks        Task[]       @relation("TaskAssignee")
+  createdTasks Task[]       @relation("TaskCreatedBy")
+  attachments  Attachment[]
+  createdAt    DateTime     @default(now())
 }
 
 model Group {
@@ -39,8 +41,26 @@ model Task {
   groupId     String?
   group       Group?    @relation(fields: [groupId], references: [id], onDelete: Cascade)
   assigneeId  String?
-  assignee    User?     @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  assignee    User?     @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdById String?
+  createdBy   User?     @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   dueDate     DateTime?
+  attachments Attachment[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+}
+
+model Attachment {
+  id           String   @id @default(cuid())
+  taskId       String
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  filename     String
+  mimeType     String
+  size         Int
+  storageKey   String   @unique // file name on disk (UUID), never derived from user input
+  uploadedById String?
+  uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+
+  @@index([taskId])
 }

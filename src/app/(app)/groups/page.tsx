@@ -1,13 +1,11 @@
 import Link from "next/link";
-import { createGroup } from "@/app/actions";
 import { Avatar } from "@/components/Avatar";
+import { CreateGroupButton } from "@/components/CreateGroupDialog";
 import { PageHeader } from "@/components/PageHeader";
-import { Select } from "@/components/Select";
 import { prisma } from "@/lib/db";
-import { GROUP_COLORS, groupColor } from "@/lib/ui";
+import { groupColor } from "@/lib/ui";
 
-export default async function GroupsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
-  const { new: isNew } = await searchParams;
+export default async function GroupsPage() {
   const groups = await prisma.group.findMany({
     orderBy: { name: "asc" },
     include: { members: { select: { id: true, name: true }, orderBy: { name: "asc" } }, _count: { select: { tasks: true } } },
@@ -15,23 +13,8 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHeader title="กลุ่มวิจัย" subtitle={`${groups.length} กลุ่ม · เลือกกลุ่มเพื่อดูกระดานงานและสมาชิก`} />
+      <PageHeader title="กลุ่มวิจัย" subtitle={`${groups.length} กลุ่ม · เลือกกลุ่มเพื่อดูกระดานงานและสมาชิก`} action={<CreateGroupButton />} />
 
-      <details open={!!isNew} className="card mb-6 p-4 [&_summary::-webkit-details-marker]:hidden">
-        <summary className="cursor-pointer list-none text-sm font-medium">＋ สร้างกลุ่มใหม่</summary>
-        <form action={createGroup} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto]">
-          <input name="name" required autoFocus={!!isNew} placeholder="ชื่อกลุ่ม" className="input" />
-          <input name="description" placeholder="คำอธิบาย (ไม่บังคับ)" className="input" />
-          <Select
-            name="color"
-            defaultValue="blue"
-            aria-label="สีของกลุ่ม"
-            className="sm:w-40"
-            options={Object.entries(GROUP_COLORS).map(([k, v]) => ({ value: k, label: v.label, dot: v.dot }))}
-          />
-          <button className="btn">สร้าง</button>
-        </form>
-      </details>
 
       <div className="grid gap-3 md:grid-cols-2">
         {groups.map((g) => (

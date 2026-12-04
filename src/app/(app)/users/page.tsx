@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { createUser } from "@/app/actions";
+import { AddUserButton } from "@/components/AddUserButton";
 import { Avatar } from "@/components/Avatar";
 import { GroupChip } from "@/components/GroupChip";
 import { PageHeader } from "@/components/PageHeader";
@@ -23,7 +23,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="ผู้ใช้" subtitle={`${users.length} คน`} />
+      <PageHeader title="ผู้ใช้" subtitle={`${users.length} คน`} action={<AddUserButton groups={groups} />} />
 
       <div className="mb-4 flex flex-wrap gap-2">
         <form className="flex flex-1 flex-wrap gap-2">
@@ -45,20 +45,6 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         </form>
       </div>
 
-      <details className="card mb-6 p-4 [&_summary::-webkit-details-marker]:hidden">
-        <summary className="cursor-pointer list-none text-sm font-medium">＋ เพิ่มผู้ใช้</summary>
-        <form action={createUser} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_10rem_12rem_auto]">
-          <input name="name" required placeholder="ชื่อ-นามสกุล" className="input" />
-          <input name="email" type="email" required placeholder="อีเมล" className="input" />
-          <input name="studentId" placeholder="รหัสนิสิต" className="input" />
-          <Select
-            name="groupId"
-            placeholder="เลือกกลุ่ม"
-            options={[{ value: "", label: "ไม่ระบุกลุ่ม" }, ...groups.map((g) => ({ value: g.id, label: g.name, dot: groupColor(g.color).dot }))]}
-          />
-          <button className="btn">เพิ่ม</button>
-        </form>
-      </details>
 
       <div className="card divide-y divide-neutral-100 overflow-hidden dark:divide-neutral-800">
         {users.map((u) => (

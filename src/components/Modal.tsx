@@ -1,0 +1,82 @@
+"use client";
+
+import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
+import { X } from "lucide-react";
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: string;
+  icon?: React.ReactNode;
+  children: React.ReactNode;
+  /** Prevent closing (e.g. while saving). */
+  locked?: boolean;
+};
+
+export function Modal({ open, onClose, title, description, icon, children, locked }: Props) {
+  const titleId = useId();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !locked && onClose();
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    // Focus the first field (autoFocus is unreliable inside portals).
+    requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>("input, textarea, button[aria-haspopup]")?.focus());
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+      previouslyFocused?.focus?.();
+    };
+  }, [open, locked, onClose]);
+
+  if (!open) return null;
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 backdrop-blur-[2px] sm:items-center" onMouseDown={(e) => e.target === e.currentTarget && !locked && onClose()}>
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="card max-h-[92dvh] w-full max-w-md overflow-y-auto p-6 shadow-2xl animate-in"
+      >
+        <div className="mb-5 flex items-start gap-3">
+          {icon && (
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-blue/10 text-brand-blue">{icon}</span>
+          )}
+          <div className="min-w-0 flex-1">
+            <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
+            {description && <p className="mt-0.5 text-sm text-neutral-500">{description}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={locked}
+            aria-label="ปิด"
+            className="-mr-2 -mt-2 rounded-lg p-2 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 flex items-baseline justify-between text-sm font-medium">
+        {label}
+        {hint && <span className="text-xs font-normal text-neutral-400">{hint}</span>}
+      </span>
+      {children}
+    </label>
+  );
+}

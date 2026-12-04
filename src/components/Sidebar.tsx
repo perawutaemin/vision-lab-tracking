@@ -20,6 +20,7 @@ import {
 import { logout } from "@/app/actions";
 import { SIDEBAR_COOKIE, groupColor } from "@/lib/ui";
 import { Avatar } from "./Avatar";
+import { CreateGroupDialog } from "./CreateGroupDialog";
 import { Logo } from "./Logo";
 
 type Props = {
@@ -34,6 +35,7 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [groupsOpen, setGroupsOpen] = useState(true);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => setMobileOpen(false), [pathname]);
   useEffect(() => {
@@ -82,16 +84,20 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
 
       {/* Primary action */}
       <div className={mini ? "px-3" : "px-3"}>
-        <Link
-          href="/groups?new=1"
+        <button
+          type="button"
+          onClick={() => {
+            setMobileOpen(false);
+            setCreating(true);
+          }}
           title={mini ? "สร้างกลุ่มใหม่" : undefined}
           className={`group flex h-10 items-center gap-2 rounded-xl bg-brand-navy text-sm font-medium text-white shadow-sm transition hover:bg-brand-navy/90 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200 ${
-            mini ? "w-10 justify-center" : "px-3"
+            mini ? "w-10 justify-center" : "w-full px-3"
           }`}
         >
           <Plus size={18} className="shrink-0 transition group-hover:rotate-90" />
           {!mini && <span>สร้างกลุ่มใหม่</span>}
-        </Link>
+        </button>
       </div>
 
       {/* Navigation */}
@@ -145,23 +151,14 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
           </div>
         ) : (
           <>
-            <div className="flex items-center justify-between pl-3 pr-1">
-              <button
-                onClick={() => setGroupsOpen((o) => !o)}
-                aria-expanded={groupsOpen}
-                className="flex items-center gap-1 py-1 text-xs font-medium uppercase tracking-wide text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-              >
-                เข้ากลุ่มด่วน
-                <ChevronDown size={14} className={`transition ${groupsOpen ? "" : "-rotate-90"}`} />
-              </button>
-              <Link
-                href="/groups"
-                title="จัดการกลุ่ม"
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-200/70 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-              >
-                <Plus size={15} />
-              </Link>
-            </div>
+            <button
+              onClick={() => setGroupsOpen((o) => !o)}
+              aria-expanded={groupsOpen}
+              className="flex w-full items-center justify-between rounded-lg px-3 py-1 text-xs font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+            >
+              รายชื่อกลุ่ม
+              <ChevronDown size={14} className={`transition ${groupsOpen ? "" : "-rotate-90"}`} />
+            </button>
             {groupsOpen && (
               <div className="mt-1 space-y-0.5">
                 {groups.map((g) => {
@@ -185,11 +182,7 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
                     </Link>
                   );
                 })}
-                {groups.length === 0 && (
-                  <Link href="/groups" className="block rounded-xl px-3 py-2 text-sm text-neutral-400 hover:bg-neutral-200/60 dark:hover:bg-neutral-800/70">
-                    ＋ สร้างกลุ่มแรก
-                  </Link>
-                )}
+                {groups.length === 0 && <p className="px-3 py-2 text-sm text-neutral-400">ยังไม่มีกลุ่ม</p>}
               </div>
             )}
           </>
@@ -234,6 +227,8 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
       >
         {content(false)}
       </aside>
+
+      <CreateGroupDialog open={creating} onClose={() => setCreating(false)} />
 
       {/* Desktop sidebar */}
       <aside

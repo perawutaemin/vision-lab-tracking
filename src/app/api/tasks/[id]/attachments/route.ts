@@ -1,0 +1,52 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { revalidatePath } from "next/cache";
+import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { MAX_FILE_BYTES, MAX_FILES_PER_UPLOAD, removeFiles, saveFile } from "@/lib/storage";
+
+// Upload lives in a route handler (not a server action) because server actions cap request bodies at 1 MB.
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser();
+  if (!user || user.role !== "ADMIN") return NextResponse.json({ error: "กรุณาเข้าสู่ระบบ" }, { status: 401 });
+
+  const { id } = await params;
+  const task = await prisma.task.findUnique({ where: { id }, select: { id: true } });
+  if (!task) return NextResponse.json({ error: "ไม่พบการ์ด" }, { status: 404 });
+
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    return NextResponse.json({ error: "อ่านไฟล์ที่ส่งมาไม่ได้" }, { status: 400 });
+  }
+  const files = form.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  if (files.length === 0) return NextResponse.json({ error: "ไม่มีไฟล์" }, { status: 400 });
+  if (files.length > MAX_FILES_PER_UPLOAD) return NextResponse.json({ error: `แนบได้ครั้งละไม่เกิน ${MAX_FILES_PER_UPLOAD} ไฟล์` }, { status: 400 });
+  const tooBig = files.find((f) => f.size > MAX_FILE_BYTES);
+  if (tooBig) return NextResponse.json({ error: `“${tooBig.name}” ใหญ่เกิน 20 MB` }, { status: 413 });
+
+  const saved: string[] = [];
+  try {
+    for (const file of files) {
+      const storageKey = await saveFile(file);
+      saved.push(storageKey);
+      await prisma.attachment.create({
+        data: {
+          taskId: id,
+          filename: file.name.slice(0, 255) || "file",
+          mimeType: file.type || "application/octet-stream",
+          size: file.size,
+          storageKey,
+          uploadedById: user.id,
+        },
+      });
+    }
+  } catch (err) {
+    await removeFiles(saved);
+    await prisma.attachment.deleteMany({ where: { storageKey: { in: saved } } });
+    throw err;
+  }
+
+  revalidatePath("/", "layout");
+  return NextResponse.json({ ok: true, count: files.length });
+}
