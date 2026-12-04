@@ -17,6 +17,7 @@ model User {
   avatarKey    String?      @unique // profile photo file in UPLOAD_DIR
   groupId      String?
   group        Group?   @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  isGroupAdmin Boolean  @default(false) // "admin รอง" of their group, chosen by the professor (main admin)
   tasks        Task[]       @relation("TaskAssignee")
   createdTasks Task[]       @relation("TaskCreatedBy")
   attachments  Attachment[]

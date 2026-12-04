@@ -5,6 +5,7 @@ import { setUserGroup } from "@/app/actions";
 import { Avatar } from "@/components/Avatar";
 import { BackLink } from "@/components/BackLink";
 import { DeleteGroupButton } from "@/components/DeleteGroupButton";
+import { GroupAdminToggle, RoleBadge } from "@/components/GroupRoles";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { AddMemberControl } from "@/components/MoveGroupDialog";
 import { prisma } from "@/lib/db";
@@ -24,14 +25,17 @@ export default async function GroupPage({
 
   const group = await prisma.group.findUnique({
     where: { id },
-    include: { members: { orderBy: { name: "asc" }, include: { _count: { select: { tasks: true } } } } },
+    include: { members: { orderBy: [{ isGroupAdmin: "desc" }, { name: "asc" }], include: { _count: { select: { tasks: true } } } } },
   });
   if (!group) notFound();
 
-  const [board, available] = await Promise.all([
+  const [board, available, mainAdmins] = await Promise.all([
     getBoardData({ groupId: id }),
     prisma.user.findMany({ where: { role: "MEMBER", NOT: { groupId: id } }, orderBy: { name: "asc" }, include: { group: true } }),
+    // The professor (system admin) is the main admin of every group.
+    prisma.user.findMany({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, avatarKey: true, email: true } }),
   ]);
+  const subAdmins = group.members.filter((m) => m.isGroupAdmin);
   const openTasks = board.tasks.filter((t) => t.status !== "DONE").length;
   const done = board.tasks.length - openTasks;
   const pct = board.tasks.length ? Math.round((done / board.tasks.length) * 100) : 0;
@@ -59,6 +63,27 @@ export default async function GroupPage({
             <h1 className="truncate text-2xl font-semibold tracking-tight">{group.name}</h1>
           </div>
           {group.description && <p className="mt-1 text-sm text-neutral-500">{group.description}</p>}
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+            {mainAdmins.map((a) => (
+              <span key={a.id} className="inline-flex items-center gap-1.5">
+                <Avatar name={a.name} src={avatarUrl(a.avatarKey)} size="sm" />
+                <span className="font-medium">{a.name}</span>
+                <RoleBadge role="main" />
+              </span>
+            ))}
+            {subAdmins.map((m) => (
+              <Link key={m.id} href={`/users/${m.id}`} className="inline-flex items-center gap-1.5 hover:opacity-80">
+                <Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />
+                <span className="font-medium">{m.name}</span>
+                <RoleBadge role="sub" />
+              </Link>
+            ))}
+            {subAdmins.length === 0 && (
+              <Link href={`/groups/${id}?tab=members`} className="text-xs text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200">
+                ยังไม่มีผู้ดูแลย่อย · เลือกได้ในแท็บสมาชิก
+              </Link>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-5">
@@ -114,18 +139,34 @@ export default async function GroupPage({
             )}
           </div>
           <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+            {mainAdmins.map((a) => (
+              <li key={a.id} className="flex items-center gap-3 py-3">
+                <Avatar name={a.name} src={avatarUrl(a.avatarKey)} />
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                    <span className="truncate">{a.name}</span>
+                    <RoleBadge role="main" />
+                  </p>
+                  <p className="truncate text-xs text-neutral-500">ดูแลทุกกลุ่ม</p>
+                </div>
+              </li>
+            ))}
             {group.members.map((m) => (
               <li key={m.id} className="flex items-center gap-3 py-3">
                 <Link href={`/users/${m.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl hover:opacity-80">
                   <Avatar name={m.name} src={avatarUrl(m.avatarKey)} />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{m.name}</p>
+                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                      <span className="truncate">{m.name}</span>
+                      {m.isGroupAdmin && <RoleBadge role="sub" />}
+                    </p>
                     <p className="truncate text-xs text-neutral-500">
                       {m.email}
                       {m.studentId && ` · ${m.studentId}`} · {m._count.tasks} งาน
                     </p>
                   </div>
                 </Link>
+                <GroupAdminToggle member={{ id: m.id, name: m.name, avatarKey: m.avatarKey, isGroupAdmin: m.isGroupAdmin }} groupName={group.name} />
                 <form action={setUserGroup.bind(null, m.id, null)}>
                   <button className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-neutral-100">
                     <UserMinus size={14} />

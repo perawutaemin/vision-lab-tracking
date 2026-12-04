@@ -3,13 +3,17 @@ import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { BackLink } from "@/components/BackLink";
 import { GroupChip } from "@/components/GroupChip";
+import { RoleBadge } from "@/components/GroupRoles";
 import { MoveGroupButton } from "@/components/MoveGroupDialog";
+import { ChangeRoleButton } from "@/components/ChangeRoleButton";
+import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { STATUSES, avatarUrl } from "@/lib/ui";
+import { STATUSES, avatarUrl, userRole } from "@/lib/ui";
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [user, groups] = await Promise.all([
+  const [me, user, groups] = await Promise.all([
+    requireAdmin(),
     prisma.user.findUnique({
       where: { id },
       include: {
@@ -22,6 +26,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
   if (!user) notFound();
 
   const teammates = user.group?.members.filter((m) => m.id !== user.id) ?? [];
+  const role = userRole(user);
 
   return (
     <>
@@ -32,13 +37,25 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold">{user.name}</h1>
           <p className="text-sm text-neutral-500">{user.email}{user.studentId && ` · รหัส ${user.studentId}`}</p>
-          <div className="mt-2"><GroupChip group={user.group} /></div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <RoleBadge role={role} />
+            {role === "main" ? <span className="text-xs text-neutral-500">ดูแลทุกกลุ่ม</span> : <GroupChip group={user.group} />}
+          </div>
         </div>
-        <MoveGroupButton
-          person={{ id: user.id, name: user.name, avatarKey: user.avatarKey }}
-          current={user.group ? { id: user.group.id, name: user.group.name, color: user.group.color } : null}
-          groups={groups.map((g) => ({ id: g.id, name: g.name, color: g.color, memberCount: g._count.members }))}
-        />
+        <div className="flex flex-wrap gap-2">
+          <ChangeRoleButton
+            user={{ id: user.id, name: user.name, email: user.email, avatarKey: user.avatarKey, groupName: user.group?.name ?? null }}
+            current={role}
+            isSelf={user.id === me.id}
+          />
+          {role !== "main" && (
+            <MoveGroupButton
+              person={{ id: user.id, name: user.name, avatarKey: user.avatarKey }}
+              current={user.group ? { id: user.group.id, name: user.group.name, color: user.group.color } : null}
+              groups={groups.map((g) => ({ id: g.id, name: g.name, color: g.color, memberCount: g._count.members }))}
+            />
+          )}
+        </div>
       </section>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_18rem]">

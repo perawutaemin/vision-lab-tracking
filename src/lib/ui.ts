@@ -56,3 +56,20 @@ export function relativeTime(date: Date | string, now: Date = new Date()) {
   if (days < 30) return `${days} วันที่แล้ว`;
   return d.toLocaleDateString("th-TH", { day: "numeric", month: "short" });
 }
+
+export type UserRoleKey = "student" | "sub" | "main";
+
+export const USER_ROLES: { key: UserRoleKey; label: string; description: string }[] = [
+  { key: "student", label: "นิสิต", description: "สมาชิกทั่วไปของกลุ่ม" },
+  { key: "sub", label: "ผู้ดูแลย่อย", description: "ช่วยดูแลกลุ่มของตัวเอง ต้องอยู่ในกลุ่มก่อน" },
+  { key: "main", label: "ผู้ดูแลหลัก", description: "ดูแลทุกกลุ่มและเข้าสู่ระบบได้" },
+];
+
+/** ADMIN = ผู้ดูแลหลัก (all groups); MEMBER + isGroupAdmin = ผู้ดูแลย่อย (own group); otherwise นิสิต. */
+export function userRole(u: { role: string; isGroupAdmin: boolean; groupId?: string | null }): UserRoleKey {
+  if (u.role === "ADMIN") return "main";
+  if (u.isGroupAdmin && u.groupId !== null) return "sub";
+  return "student";
+}
+
+export const roleLabel = (key: UserRoleKey) => USER_ROLES.find((r) => r.key === key)!.label;

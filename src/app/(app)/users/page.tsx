@@ -5,19 +5,20 @@ import { Avatar } from "@/components/Avatar";
 import { GroupChip } from "@/components/GroupChip";
 import { PageHeader } from "@/components/PageHeader";
 import { Select } from "@/components/Select";
-import { avatarUrl, groupColor } from "@/lib/ui";
+import { avatarUrl, groupColor, userRole } from "@/lib/ui";
+import { RoleBadge } from "@/components/GroupRoles";
 import { prisma } from "@/lib/db";
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; group?: string }> }) {
   const { q = "", group = "" } = await searchParams;
 
-  const where: Prisma.UserWhereInput = { role: "MEMBER" };
+  const where: Prisma.UserWhereInput = {};
   if (q) where.OR = [{ name: { contains: q } }, { email: { contains: q } }, { studentId: { contains: q } }];
-  if (group === "none") where.groupId = null;
+  if (group === "none") Object.assign(where, { groupId: null, role: "MEMBER" });
   else if (group) where.groupId = group;
 
   const [users, groups] = await Promise.all([
-    prisma.user.findMany({ where, orderBy: { name: "asc" }, include: { group: true, _count: { select: { tasks: true } } } }),
+    prisma.user.findMany({ where, orderBy: [{ role: "asc" }, { isGroupAdmin: "desc" }, { name: "asc" }], include: { group: true, _count: { select: { tasks: true } } } }),
     prisma.group.findMany({ orderBy: { name: "asc" } }),
   ]);
 
@@ -57,7 +58,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               </div>
             </Link>
             <span className="hidden text-xs text-neutral-500 sm:block">{u._count.tasks} งาน</span>
-            <GroupChip group={u.group} />
+            <RoleBadge role={userRole(u)} />
+            {u.role !== "ADMIN" && <GroupChip group={u.group} />}
           </div>
         ))}
         {users.length === 0 && <p className="px-4 py-10 text-center text-sm text-neutral-400">ไม่พบผู้ใช้</p>}

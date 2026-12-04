@@ -13,7 +13,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       orderBy: { name: "asc" },
       select: { id: true, name: true, color: true, _count: { select: { members: true } } },
     }),
-    prisma.user.count({ where: { role: "MEMBER" } }),
+    prisma.user.count(), // the users page lists everyone, including admins
     cookies(),
     getNotifications(admin.id),
   ]);
