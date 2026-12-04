@@ -10,7 +10,7 @@ import { Modal } from "./Modal";
 type Props = {
   open: boolean;
   onClose: () => void;
-  user: { name: string; email: string; avatarUrl: string | null };
+  user: { name: string; username: string; avatarUrl: string | null };
 };
 
 export function ProfileDialog({ open, onClose, user }: Props) {
@@ -111,7 +111,7 @@ export function ProfileDialog({ open, onClose, user }: Props) {
           )}
         </button>
         <p className="mt-3 font-medium">{user.name}</p>
-        <p className="text-sm text-neutral-500">@{user.email}</p>
+        <p className="text-sm text-neutral-500">@{user.username}</p>
 
         <input
           ref={inputRef}

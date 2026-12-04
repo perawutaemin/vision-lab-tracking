@@ -60,22 +60,18 @@ export async function deleteGroup(groupId: string) {
 export async function createUser(formData: FormData): Promise<ActionResult> {
   const me = await requireAdmin();
   const name = str(formData.get("name"));
-  const email = str(formData.get("email")).toLowerCase();
+  const username = str(formData.get("username")).toLowerCase();
+  const studentId = str(formData.get("studentId"));
   if (!name) return { ok: false, error: "กรุณาใส่ชื่อ-นามสกุล" };
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "รูปแบบอีเมลไม่ถูกต้อง" };
-  if (await prisma.user.findUnique({ where: { email } })) return { ok: false, error: "อีเมลนี้มีในระบบแล้ว" };
-  const groupIds = [...new Set(formData.getAll("groupId").filter((v): v is string => typeof v === "string" && v.length > 0))];
-  const groups = groupIds.length ? await prisma.group.findMany({ where: { id: { in: groupIds } }, select: { id: true, name: true } }) : [];
-  const user = await prisma.user.create({
-    data: {
-      name,
-      email,
-      studentId: optional(formData.get("studentId")),
-      memberships: { create: groups.map((g) => ({ groupId: g.id })) },
-    },
-  });
-  const into = groups.length ? ` เข้ากลุ่ม ${groups.map((g) => g.name).join(", ")}` : "";
-  await logActivity(me.id, "user.created", `เพิ่มผู้ใช้ ${name}${into}`, `/users/${user.id}`);
+  if (!username) return { ok: false, error: "กรุณาใส่ Username" };
+  if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+    return { ok: false, error: "Username ใช้ได้เฉพาะ a-z, 0-9, จุด, ขีดกลาง, ขีดล่าง และยาว 3–32 ตัว" };
+  }
+  if (!studentId) return { ok: false, error: "กรุณาใส่รหัสนิสิต" };
+  if (await prisma.user.findUnique({ where: { username } })) return { ok: false, error: "Username นี้มีคนใช้แล้ว" };
+  if (await prisma.user.findFirst({ where: { studentId } })) return { ok: false, error: "รหัสนิสิตนี้มีในระบบแล้ว" };
+  const user = await prisma.user.create({ data: { name, username, studentId } });
+  await logActivity(me.id, "user.created", `เพิ่มผู้ใช้ ${name}`, `/users/${user.id}`);
   revalidatePath("/", "layout");
   return { ok: true, id: user.id };
 }
@@ -128,7 +124,7 @@ export async function setGroupAdmin(userId: string, groupId: string, makeAdmin: 
 
 /**
  * Change a user's role: นิสิต, ผู้ดูแลย่อย (of the chosen groups among the ones they belong to),
- * ผู้ดูแลหลัก (ADMIN: all groups, logs in with their email + the password set here).
+ * ผู้ดูแลหลัก (ADMIN: all groups, logs in with their username + the password set here).
  */
 export async function setUserRole(
   userId: string,

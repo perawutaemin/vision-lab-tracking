@@ -22,7 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <div className="md:flex">
       <Sidebar
-        admin={{ name: admin.name, email: admin.email, avatarUrl: avatarUrl(admin.avatarKey) }}
+        admin={{ name: admin.name, username: admin.username, avatarUrl: avatarUrl(admin.avatarKey) }}
         groups={groups.map((g) => ({ ...g, memberCount: g._count.memberships }))}
         counts={{ members }}
         initialCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed"}

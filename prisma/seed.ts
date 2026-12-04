@@ -4,16 +4,16 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
-  const email = (process.env.ADMIN_USERNAME ?? "admin").toLowerCase(); // login username
+  const username = (process.env.ADMIN_USERNAME ?? "admin").toLowerCase();
   const password = process.env.ADMIN_PASSWORD ?? "admin";
   const name = process.env.ADMIN_NAME ?? "อาจารย์ที่ปรึกษา";
 
   const passwordHash = await bcrypt.hash(password, 10);
-  await prisma.user.deleteMany({ where: { role: "ADMIN", NOT: { email } } }); // drop admins from older usernames
+  await prisma.user.deleteMany({ where: { role: "ADMIN", NOT: { username } } }); // drop admins from older usernames
   await prisma.user.upsert({
-    where: { email },
+    where: { username },
     update: { role: "ADMIN", passwordHash, name },
-    create: { email, name, role: "ADMIN", passwordHash },
+    create: { username, name, role: "ADMIN", passwordHash },
   });
 
   if ((await prisma.group.count()) > 0) {
@@ -41,7 +41,7 @@ async function main() {
   const users = await Promise.all(
     members.map(([n, handle, g], i) =>
       prisma.user.create({
-        data: { name: n, email: `${handle}@visionlab.local`, studentId: `6600${100 + i}`, memberships: { create: { groupId: groups[g].id } } },
+        data: { name: n, username: handle, studentId: `6600${100 + i}`, memberships: { create: { groupId: groups[g].id } } },
       }),
     ),
   );
@@ -61,7 +61,7 @@ async function main() {
       prisma.task.create({ data: { title, status, position: i, groupId: groups[g].id, assigneeId: users[u].id } }),
     ),
   );
-  console.log(`Seeded admin (${email}), ${groups.length} groups, ${users.length} members, ${tasks.length} tasks.`);
+  console.log(`Seeded admin (${username}), ${groups.length} groups, ${users.length} members, ${tasks.length} tasks.`);
 }
 
 main().finally(() => prisma.$disconnect());

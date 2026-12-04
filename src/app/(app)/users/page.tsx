@@ -15,7 +15,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const me = await requireAdmin();
 
   const where: Prisma.UserWhereInput = {};
-  if (q) where.OR = [{ name: { contains: q } }, { email: { contains: q } }, { studentId: { contains: q } }];
+  if (q) where.OR = [{ name: { contains: q } }, { username: { contains: q } }, { studentId: { contains: q } }];
   if (group === "none") Object.assign(where, { role: "MEMBER", memberships: { none: {} } });
   else if (group) where.memberships = { some: { groupId: group } };
 
@@ -33,7 +33,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHeader title="ผู้ใช้" subtitle={`${users.length} คน`} action={<AddUserButton groups={groups} />} />
+      <PageHeader title="ผู้ใช้" subtitle={`${users.length} คน`} action={<AddUserButton />} />
 
       <div className="mb-4 flex flex-wrap gap-2">
         <form className="flex flex-1 flex-wrap gap-2">
@@ -63,7 +63,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               <Avatar name={u.name} src={avatarUrl(u.avatarKey)} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{u.name}</p>
-                <p className="truncate text-xs text-neutral-500">{u.email}{u.studentId && ` · ${u.studentId}`}</p>
+                <p className="truncate text-xs text-neutral-500">@{u.username}{u.studentId && ` · ${u.studentId}`}</p>
               </div>
             </Link>
             <span className="hidden text-xs text-neutral-500 sm:block">{u._count.tasks} งาน</span>
@@ -77,7 +77,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               )}
             </span>
             <RoleSelect
-              user={{ id: u.id, name: u.name, email: u.email, groups: u.memberships.map((m) => ({ ...m.group, isAdmin: m.isAdmin })) }}
+              user={{ id: u.id, name: u.name, username: u.username, groups: u.memberships.map((m) => ({ ...m.group, isAdmin: m.isAdmin })) }}
               current={userRole(u)}
               isSelf={u.id === me.id}
               className="w-36 shrink-0"

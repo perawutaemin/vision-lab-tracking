@@ -39,7 +39,7 @@ export function CreateGroupDialog({ open, onClose, candidates = [] }: { open: bo
           });
         }}
       >
-        <Field label="ชื่อกลุ่ม">
+        <Field label="ชื่อกลุ่ม" required>
           <input name="name" required maxLength={80} placeholder="เช่น Object Detection" className="input h-10" />
         </Field>
         <Field label="คำอธิบาย" hint="ไม่บังคับ">

@@ -18,7 +18,7 @@ type Props = {
   user: {
     id: string;
     name: string;
-    email: string;
+    username: string;
     /** Groups they belong to, and whether they're ผู้ดูแลย่อย of each. */
     groups: { id: string; name: string; color: string; isAdmin: boolean }[];
   };
@@ -150,7 +150,7 @@ export function RoleSelect({ user, current, isSelf, className = "w-40", showSelf
             </div>
           </label>
           <p className="mt-1.5 text-xs text-neutral-500">
-            ชื่อผู้ใช้สำหรับเข้าระบบ: <span className="font-medium text-neutral-700 dark:text-neutral-300">{user.email}</span>
+            ชื่อผู้ใช้สำหรับเข้าระบบ: <span className="font-medium text-neutral-700 dark:text-neutral-300">{user.username}</span>
             {hasGroups && ` · จะออกจาก ${user.groups.length} กลุ่มที่อยู่ เพราะผู้ดูแลหลักดูแลทุกกลุ่ม`}
           </p>
           {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}

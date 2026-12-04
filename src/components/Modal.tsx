@@ -70,11 +70,18 @@ export function Modal({ open, onClose, title, description, icon, children, locke
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+export function Field({ label, hint, required, children }: { label: string; hint?: string; required?: boolean; children: React.ReactNode }) {
   return (
     <label className="block">
       <span className="mb-1.5 flex items-baseline justify-between text-sm font-medium">
-        {label}
+        <span>
+          {label}
+          {required && (
+            <span className="ml-0.5 text-red-600" aria-hidden>
+              *
+            </span>
+          )}
+        </span>
         {hint && <span className="text-xs font-normal text-neutral-400">{hint}</span>}
       </span>
       {children}

@@ -4,11 +4,9 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { createUser } from "@/app/actions";
-import { groupColor } from "@/lib/ui";
 import { Field, Modal } from "./Modal";
-import { Select } from "./Select";
 
-export function AddUserButton({ groups }: { groups: { id: string; name: string; color: string }[] }) {
+export function AddUserButton() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -24,7 +22,7 @@ export function AddUserButton({ groups }: { groups: { id: string; name: string; 
       <button onClick={() => setOpen(true)} className="btn">
         <UserPlus size={16} /> เพิ่มผู้ใช้
       </button>
-      <Modal open={open} onClose={close} locked={pending} title="เพิ่มผู้ใช้" description="เพิ่มนิสิตหรือนักวิจัยเข้าแล็บ" icon={<UserPlus size={20} />}>
+      <Modal open={open} onClose={close} locked={pending} title="เพิ่มผู้ใช้" description="เพิ่มนิสิตหรือนักวิจัยเข้าแล็บ · เพิ่มเข้ากลุ่มได้ทีหลัง" icon={<UserPlus size={20} />}>
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -38,26 +36,31 @@ export function AddUserButton({ groups }: { groups: { id: string; name: string; 
             });
           }}
         >
-          <Field label="ชื่อ-นามสกุล">
+          <Field label="ชื่อ-นามสกุล" required>
             <input name="name" required maxLength={120} placeholder="เช่น สมชาย ใจดี" className="input h-10" />
           </Field>
-          <Field label="อีเมล">
-            <input name="email" type="email" required placeholder="name@example.com" className="input h-10" />
-          </Field>
-          <Field label="รหัสนิสิต" hint="ไม่บังคับ">
-            <input name="studentId" inputMode="numeric" maxLength={20} placeholder="เช่น 66010001" className="input h-10" />
-          </Field>
-          <div>
-            <span className="mb-1.5 flex items-baseline justify-between text-sm font-medium">
-              กลุ่ม <span className="text-xs font-normal text-neutral-400">ไม่บังคับ</span>
-            </span>
-            <Select
-              name="groupId"
-              size="lg"
-              placeholder="เลือกกลุ่ม"
-              options={[{ value: "", label: "ยังไม่ระบุกลุ่ม" }, ...groups.map((g) => ({ value: g.id, label: g.name, dot: groupColor(g.color).dot }))]}
+          <Field label="Username" hint="a-z 0-9 . _ - · 3–32 ตัว" required>
+            <input
+              name="username"
+              required
+              minLength={3}
+              maxLength={32}
+              pattern="[A-Za-z0-9._\-]{3,32}"
+              title="ใช้ได้เฉพาะ a-z, 0-9, จุด, ขีดกลาง, ขีดล่าง (3–32 ตัว)"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              autoComplete="off"
+              placeholder="เช่น somchai.j"
+              className="input h-10 lowercase"
             />
-          </div>
+          </Field>
+          <Field label="รหัสนิสิต" required>
+            <input name="studentId" required inputMode="numeric" maxLength={20} placeholder="เช่น 66010001" className="input h-10" />
+          </Field>
+          <p className="text-xs text-neutral-500">
+            <span className="text-red-600">*</span> จำเป็นต้องกรอก
+          </p>
 
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
 

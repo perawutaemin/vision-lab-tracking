@@ -42,7 +42,7 @@ export default async function GroupPage({
       select: { id: true, name: true, avatarKey: true, memberships: { select: { group: { select: { name: true } } } } },
     }),
     // The professor (system admin) is the main admin of every group.
-    prisma.user.findMany({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, avatarKey: true, email: true } }),
+    prisma.user.findMany({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, avatarKey: true, username: true } }),
   ]);
   const subAdmins = members.filter((m) => m.isGroupAdmin);
   const openTasks = board.tasks.filter((t) => t.status !== "DONE").length;
@@ -165,7 +165,7 @@ export default async function GroupPage({
                       {m.isGroupAdmin && <RoleBadge role="sub" />}
                     </p>
                     <p className="truncate text-xs text-neutral-500">
-                      {m.email}
+                      @{m.username}
                       {m.studentId && ` · ${m.studentId}`} · {m._count.tasks} งาน
                       {m.otherGroups > 0 && ` · อยู่อีก ${m.otherGroups} กลุ่ม`}
                     </p>

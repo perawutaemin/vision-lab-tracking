@@ -57,7 +57,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold">{user.name}</h1>
           <p className="text-sm text-neutral-500">
-            {user.email}
+            @{user.username}
             {user.studentId && ` · รหัส ${user.studentId}`}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -68,7 +68,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
         <div>
           <p className="mb-1 text-xs text-neutral-500">บทบาท</p>
           <RoleSelect
-            user={{ id: user.id, name: user.name, email: user.email, groups: user.memberships.map((m) => ({ id: m.group.id, name: m.group.name, color: m.group.color, isAdmin: m.isAdmin })) }}
+            user={{ id: user.id, name: user.name, username: user.username, groups: user.memberships.map((m) => ({ id: m.group.id, name: m.group.name, color: m.group.color, isAdmin: m.isAdmin })) }}
             current={role}
             isSelf={user.id === me.id}
             showSelfHint
