@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { deleteGroup, setUserGroup } from "@/app/actions";
 import { Avatar } from "@/components/Avatar";
 import { KanbanBoard } from "@/components/KanbanBoard";
+import { Select } from "@/components/Select";
 import { prisma } from "@/lib/db";
 import { getBoardData } from "@/lib/queries";
 import { groupColor } from "@/lib/ui";
@@ -47,12 +48,13 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
           <h2 className="font-medium">สมาชิก ({group.members.length})</h2>
           {available.length > 0 && (
             <form action={addMember} className="flex gap-2">
-              <select name="userId" className="input w-56" required defaultValue="">
-                <option value="" disabled>เพิ่มสมาชิก…</option>
-                {available.map((u) => (
-                  <option key={u.id} value={u.id}>{u.name}{u.group ? ` (จาก ${u.group.name})` : ""}</option>
-                ))}
-              </select>
+              <Select
+                name="userId"
+                required
+                placeholder="เลือกคนที่จะเพิ่ม…"
+                className="w-64"
+                options={available.map((u) => ({ value: u.id, label: u.name, avatar: u.name, hint: u.group ? u.group.name : "ไม่มีกลุ่ม" }))}
+              />
               <button className="btn">เพิ่ม</button>
             </form>
           )}

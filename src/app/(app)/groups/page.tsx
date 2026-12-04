@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createGroup } from "@/app/actions";
 import { Avatar } from "@/components/Avatar";
 import { PageHeader } from "@/components/PageHeader";
+import { Select } from "@/components/Select";
 import { prisma } from "@/lib/db";
 import { GROUP_COLORS, groupColor } from "@/lib/ui";
 
@@ -20,9 +21,13 @@ export default async function GroupsPage() {
         <form action={createGroup} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto]">
           <input name="name" required placeholder="ชื่อกลุ่ม" className="input" />
           <input name="description" placeholder="คำอธิบาย (ไม่บังคับ)" className="input" />
-          <select name="color" className="input">
-            {Object.entries(GROUP_COLORS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-          </select>
+          <Select
+            name="color"
+            defaultValue="blue"
+            aria-label="สีของกลุ่ม"
+            className="sm:w-40"
+            options={Object.entries(GROUP_COLORS).map(([k, v]) => ({ value: k, label: v.label, dot: v.dot }))}
+          />
           <button className="btn">สร้าง</button>
         </form>
       </details>

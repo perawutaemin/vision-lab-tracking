@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { createTask, deleteTask, moveTask, updateTask } from "@/app/actions";
 import { STATUSES, groupColor, type StatusKey } from "@/lib/ui";
 import { Avatar } from "./Avatar";
+import { Select, type SelectOption } from "./Select";
 
 export type BoardTask = {
   id: string;
@@ -266,15 +267,14 @@ function AddCard({ status, groupId, groups, members }: { status: StatusKey; grou
     >
       <textarea autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="ชื่องาน…" rows={2} className="input resize-none" />
       {!groupId && (
-        <select value={group} onChange={(e) => { setGroup(e.target.value); setAssignee(""); }} className="input">
-          <option value="">— ไม่ระบุกลุ่ม —</option>
-          {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-        </select>
+        <Select
+          value={group}
+          onChange={(v) => { setGroup(v); setAssignee(""); }}
+          placeholder="เลือกกลุ่ม"
+          options={groupOptions(groups)}
+        />
       )}
-      <select value={assignee} onChange={(e) => setAssignee(e.target.value)} className="input">
-        <option value="">— ผู้รับผิดชอบ —</option>
-        {eligible.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-      </select>
+      <Select value={assignee} onChange={setAssignee} placeholder="ผู้รับผิดชอบ" options={memberOptions(eligible)} />
       <div className="flex gap-2">
         <button disabled={pending} className="btn py-1.5">เพิ่ม</button>
         <button type="button" onClick={() => setOpen(false)} className="rounded-full px-3 text-sm text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800">
@@ -315,17 +315,11 @@ function TaskDialog({ task, members, groups, lockGroup, onClose }: { task: Board
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <label className="text-xs text-neutral-500">
             กลุ่ม
-            <select disabled={lockGroup} value={group} onChange={(e) => setGroup(e.target.value)} className="input mt-1">
-              <option value="">— ไม่ระบุ —</option>
-              {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-            </select>
+            <Select disabled={lockGroup} value={group} onChange={setGroup} className="mt-1" options={groupOptions(groups)} />
           </label>
           <label className="text-xs text-neutral-500">
             ผู้รับผิดชอบ
-            <select value={assignee} onChange={(e) => setAssignee(e.target.value)} className="input mt-1">
-              <option value="">— ไม่ระบุ —</option>
-              {eligible.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
+            <Select value={assignee} onChange={setAssignee} className="mt-1" options={memberOptions(eligible)} />
           </label>
           <label className="text-xs text-neutral-500">
             กำหนดส่ง
@@ -359,4 +353,12 @@ function TaskDialog({ task, members, groups, lockGroup, onClose }: { task: Board
       </div>
     </div>
   );
+}
+
+function groupOptions(groups: Option[]): SelectOption[] {
+  return [{ value: "", label: "ไม่ระบุกลุ่ม" }, ...groups.map((g) => ({ value: g.id, label: g.name, dot: groupColor(g.color).dot }))];
+}
+
+function memberOptions(members: Option[]): SelectOption[] {
+  return [{ value: "", label: "ไม่ระบุผู้รับผิดชอบ" }, ...members.map((m) => ({ value: m.id, label: m.name, avatar: m.name }))];
 }

@@ -4,6 +4,8 @@ import { createUser } from "@/app/actions";
 import { Avatar } from "@/components/Avatar";
 import { GroupChip } from "@/components/GroupChip";
 import { PageHeader } from "@/components/PageHeader";
+import { Select } from "@/components/Select";
+import { groupColor } from "@/lib/ui";
 import { prisma } from "@/lib/db";
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; group?: string }> }) {
@@ -26,11 +28,19 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       <div className="mb-4 flex flex-wrap gap-2">
         <form className="flex flex-1 flex-wrap gap-2">
           <input name="q" defaultValue={q} placeholder="ค้นหาชื่อ อีเมล หรือรหัสนิสิต…" className="input h-10 min-w-48 flex-1 rounded-full px-4" />
-          <select name="group" defaultValue={group} className="input h-10 w-auto rounded-full px-4">
-            <option value="">ทุกกลุ่ม</option>
-            <option value="none">ยังไม่มีกลุ่ม</option>
-            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
+          <Select
+            name="group"
+            defaultValue={group}
+            submitOnChange
+            size="lg"
+            aria-label="กรองตามกลุ่ม"
+            className="w-52"
+            options={[
+              { value: "", label: "ทุกกลุ่ม" },
+              { value: "none", label: "ยังไม่มีกลุ่ม", dot: "bg-neutral-300" },
+              ...groups.map((g) => ({ value: g.id, label: g.name, dot: groupColor(g.color).dot })),
+            ]}
+          />
           <button className="btn-ghost h-10">ค้นหา</button>
         </form>
       </div>
@@ -41,10 +51,11 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           <input name="name" required placeholder="ชื่อ-นามสกุล" className="input" />
           <input name="email" type="email" required placeholder="อีเมล" className="input" />
           <input name="studentId" placeholder="รหัสนิสิต" className="input" />
-          <select name="groupId" className="input" defaultValue="">
-            <option value="">— ไม่ระบุกลุ่ม —</option>
-            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
+          <Select
+            name="groupId"
+            placeholder="เลือกกลุ่ม"
+            options={[{ value: "", label: "ไม่ระบุกลุ่ม" }, ...groups.map((g) => ({ value: g.id, label: g.name, dot: groupColor(g.color).dot }))]}
+          />
           <button className="btn">เพิ่ม</button>
         </form>
       </details>

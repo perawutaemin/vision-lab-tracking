@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { setUserGroup } from "@/app/actions";
 import { Avatar } from "@/components/Avatar";
 import { GroupChip } from "@/components/GroupChip";
+import { Select } from "@/components/Select";
 import { prisma } from "@/lib/db";
-import { STATUSES } from "@/lib/ui";
+import { STATUSES, groupColor } from "@/lib/ui";
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -39,10 +40,13 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
           <div className="mt-2"><GroupChip group={user.group} /></div>
         </div>
         <form action={changeGroup} className="flex gap-2">
-          <select name="groupId" defaultValue={user.groupId ?? ""} className="input w-48">
-            <option value="">— ไม่มีกลุ่ม —</option>
-            {groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
+          <Select
+            name="groupId"
+            defaultValue={user.groupId ?? ""}
+            aria-label="กลุ่ม"
+            className="w-52"
+            options={[{ value: "", label: "ไม่มีกลุ่ม" }, ...groups.map((g) => ({ value: g.id, label: g.name, dot: groupColor(g.color).dot }))]}
+          />
           <button className="btn-ghost">ย้ายกลุ่ม</button>
         </form>
       </section>

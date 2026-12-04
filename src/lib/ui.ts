@@ -1,3 +1,5 @@
+export const SIDEBAR_COOKIE = "vl_sidebar";
+
 export const STATUSES = [
   { key: "TODO", label: "To Do", dot: "bg-neutral-400" },
   { key: "DOING", label: "Doing", dot: "bg-blue-500" },
