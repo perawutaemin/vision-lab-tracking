@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { groupHref, logActivity, q } from "@/lib/activity";
 import { MAX_FILE_BYTES, MAX_FILES_PER_UPLOAD, removeFiles, saveFile } from "@/lib/storage";
 
 // Upload lives in a route handler (not a server action) because server actions cap request bodies at 1 MB.
@@ -10,7 +11,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!user || user.role !== "ADMIN") return NextResponse.json({ error: "กรุณาเข้าสู่ระบบ" }, { status: 401 });
 
   const { id } = await params;
-  const task = await prisma.task.findUnique({ where: { id }, select: { id: true } });
+  const task = await prisma.task.findUnique({ where: { id }, select: { id: true, title: true, groupId: true } });
   if (!task) return NextResponse.json({ error: "ไม่พบการ์ด" }, { status: 404 });
 
   let form: FormData;
@@ -47,6 +48,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     throw err;
   }
 
+  const what = files.length === 1 ? `ไฟล์ ${q(files[0].name)}` : `${files.length} ไฟล์`;
+  await logActivity(user.id, "attachment.added", `แนบ${what} ในการ์ด ${q(task.title)}`, groupHref(task.groupId));
   revalidatePath("/", "layout");
   return NextResponse.json({ ok: true, count: files.length });
 }

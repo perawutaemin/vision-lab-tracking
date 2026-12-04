@@ -28,9 +28,11 @@ type Props = {
   groups: { id: string; name: string; color: string; _count: { members: number } }[];
   counts: { members: number };
   initialCollapsed: boolean;
+  /** Shown at the right of the mobile top bar (e.g. the notification bell). */
+  mobileHeaderRight?: React.ReactNode;
 };
 
-export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
+export function Sidebar({ admin, groups, counts, initialCollapsed, mobileHeaderRight }: Props) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -191,6 +193,7 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
         <Link href="/" aria-label="หน้าแรก">
           <Logo className="h-6 w-auto" />
         </Link>
+        <div className="ml-auto">{mobileHeaderRight}</div>
       </header>
 
       {/* Mobile drawer */}

@@ -2,21 +2,9 @@ import Link from "next/link";
 import { AlertCircle, ArrowUpRight, CalendarClock, CheckCircle2, ListTodo, Sparkles, UsersRound, Users } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { prisma } from "@/lib/db";
-import { STATUSES, avatarUrl, groupColor } from "@/lib/ui";
+import { STATUSES, avatarUrl, groupColor, relativeTime } from "@/lib/ui";
 
 const DAY = 24 * 60 * 60 * 1000;
-
-function relativeTime(date: Date, now: Date) {
-  const diff = now.getTime() - date.getTime();
-  const min = Math.round(diff / 60000);
-  if (min < 1) return "เมื่อสักครู่";
-  if (min < 60) return `${min} นาทีที่แล้ว`;
-  const hr = Math.round(min / 60);
-  if (hr < 24) return `${hr} ชั่วโมงที่แล้ว`;
-  const d = Math.round(hr / 24);
-  if (d < 30) return `${d} วันที่แล้ว`;
-  return date.toLocaleDateString("th-TH", { day: "numeric", month: "short" });
-}
 
 function dueLabel(due: Date, today: Date) {
   const days = Math.round((due.getTime() - today.getTime()) / DAY);

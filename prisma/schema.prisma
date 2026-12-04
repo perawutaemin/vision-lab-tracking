@@ -20,6 +20,8 @@ model User {
   tasks        Task[]       @relation("TaskAssignee")
   createdTasks Task[]       @relation("TaskCreatedBy")
   attachments  Attachment[]
+  activities   Activity[]
+  notificationsReadAt DateTime?
   createdAt    DateTime     @default(now())
 }
 
@@ -64,4 +66,17 @@ model Attachment {
   createdAt    DateTime @default(now())
 
   @@index([taskId])
+}
+
+/// Activity feed behind the notification bell: "<actor> <text>".
+model Activity {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action    String   // e.g. task.created, task.moved, group.deleted
+  text      String   // Thai sentence without the actor, e.g. เพิ่มการ์ด “X” ใน Medical Imaging
+  href      String?  // where clicking the notification goes (null if the target was deleted)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }

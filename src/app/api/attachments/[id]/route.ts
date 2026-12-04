@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { groupHref, logActivity, q } from "@/lib/activity";
 import { INLINE_IMAGE_TYPES, readStoredFile, removeFiles } from "@/lib/storage";
 
 async function authorized() {
@@ -40,12 +41,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await authorized())) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const me = await authorized();
+  if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
-  const attachment = await prisma.attachment.findUnique({ where: { id } });
+  const attachment = await prisma.attachment.findUnique({ where: { id }, include: { task: { select: { title: true, groupId: true } } } });
   if (!attachment) return NextResponse.json({ error: "Not found" }, { status: 404 });
   await prisma.attachment.delete({ where: { id } });
   await removeFiles([attachment.storageKey]);
+  await logActivity(me.id, "attachment.deleted", `ลบไฟล์ ${q(attachment.filename)} จากการ์ด ${q(attachment.task.title)}`, groupHref(attachment.task.groupId));
   revalidatePath("/", "layout");
   return NextResponse.json({ ok: true });
 }

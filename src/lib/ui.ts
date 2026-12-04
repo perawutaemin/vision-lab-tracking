@@ -44,3 +44,15 @@ export function initials(name: string) {
 export function avatarUrl(key?: string | null) {
   return key ? `/api/avatars/${key}` : null;
 }
+
+export function relativeTime(date: Date | string, now: Date = new Date()) {
+  const d = typeof date === "string" ? new Date(date) : date;
+  const min = Math.round((now.getTime() - d.getTime()) / 60000);
+  if (min < 1) return "เมื่อสักครู่";
+  if (min < 60) return `${min} นาทีที่แล้ว`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr} ชั่วโมงที่แล้ว`;
+  const days = Math.round(hr / 24);
+  if (days < 30) return `${days} วันที่แล้ว`;
+  return d.toLocaleDateString("th-TH", { day: "numeric", month: "short" });
+}
