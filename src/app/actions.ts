@@ -111,15 +111,22 @@ export async function setMemberRole(userId: string, groupId: string, role: Group
   const myRole = await groupRoleOf(me, groupId);
   if (!canManageGroup(myRole)) return { ok: false, error: "เฉพาะหัวหน้าโปรเจ็คหรือผู้ดูแลหลักเท่านั้น" };
   if (role !== "DEPUTY" && role !== "MEMBER") return { ok: false, error: "หัวหน้าโปรเจ็คคือคนที่สร้างกลุ่ม เปลี่ยนไม่ได้" };
-  const m = await prisma.membership.findUnique({
+  const [target, group, m] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true, role: true } }),
+    prisma.group.findUnique({ where: { id: groupId }, select: { name: true, createdById: true } }),
+    prisma.membership.findUnique({ where: { userId_groupId: { userId, groupId } } }),
+  ]);
+  if (!target || !group) return { ok: false, error: "ไม่พบข้อมูล" };
+  if (m?.role === "LEAD" || group.createdById === userId) return { ok: false, error: "หัวหน้าโปรเจ็คคือคนที่สร้างกลุ่ม เปลี่ยนไม่ได้" };
+  // ผู้ดูแลหลัก are in every group without a stored membership; give them one when they get a group role.
+  if (!m && target.role !== "ADMIN") return { ok: false, error: "คนนี้ไม่ได้อยู่ในกลุ่ม" };
+  if ((m?.role ?? "MEMBER") === role) return { ok: true, id: userId };
+  await prisma.membership.upsert({
     where: { userId_groupId: { userId, groupId } },
-    include: { user: { select: { name: true } }, group: { select: { name: true } } },
+    create: { userId, groupId, role },
+    update: { role },
   });
-  if (!m) return { ok: false, error: "คนนี้ไม่ได้อยู่ในกลุ่ม" };
-  if (m.role === "LEAD") return { ok: false, error: "หัวหน้าโปรเจ็คคือคนที่สร้างกลุ่ม เปลี่ยนไม่ได้" };
-  if (m.role === role) return { ok: true, id: userId };
-  await prisma.membership.update({ where: { userId_groupId: { userId, groupId } }, data: { role } });
-  await logActivity(me.id, "group.role", `ตั้ง ${m.user.name} เป็น${GROUP_ROLE_LABEL[role]}ของกลุ่ม ${m.group.name}`, groupHref(groupId), groupId);
+  await logActivity(me.id, "group.role", `ตั้ง ${target.name} เป็น${GROUP_ROLE_LABEL[role]}ของกลุ่ม ${group.name}`, groupHref(groupId), groupId);
   done();
   return { ok: true, id: userId };
 }
@@ -171,11 +178,8 @@ export async function setUserRole(userId: string, next: UserRoleKey): Promise<Ac
     return { ok: false, error: "ต้องมีผู้ดูแลหลักอย่างน้อย 1 คน" };
   }
   const dbRole = next === "main" ? "ADMIN" : next === "lead" ? "LEAD" : "MEMBER";
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: userId }, data: { role: dbRole } }),
-    // ผู้ดูแลหลัก are in every group automatically, so their stored memberships are dropped.
-    ...(next === "main" ? [prisma.membership.deleteMany({ where: { userId } })] : []),
-  ]);
+  // Group memberships/roles are kept: a ผู้ดูแลหลัก is in every group anyway, but can still hold a group role.
+  await prisma.user.update({ where: { id: userId }, data: { role: dbRole } });
   await logActivity(me.id, "user.role", `เปลี่ยนบทบาท ${user.name} จาก${roleLabel(current)} เป็น${roleLabel(next)}`, `/users/${userId}`);
   done();
   return { ok: true, id: userId };

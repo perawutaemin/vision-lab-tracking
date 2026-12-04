@@ -42,7 +42,10 @@ export default async function GroupPage({
   const manageGroup = canManageGroup(myRole);
   const manageMembers = canManageMembers(myRole);
 
+  // ผู้ดูแลหลัก are listed separately (they're in every group); a stored membership only carries their group role.
+  const adminGroupRole = new Map(group.memberships.filter((m) => m.user.role === "ADMIN").map((m) => [m.userId, m.role as GroupRoleKey]));
   const members = group.memberships
+    .filter((m) => m.user.role !== "ADMIN")
     .map((m) => ({ ...m.user, groupRole: m.role as GroupRoleKey, otherGroups: m.user._count.memberships - 1 }))
     .sort((a, b) => ROLE_ORDER[a.groupRole] - ROLE_ORDER[b.groupRole] || a.name.localeCompare(b.name, "th"));
   // หัวหน้าโปรเจ็ค = the group's creator (fixed); then any รองหัวหน้า.
@@ -101,7 +104,7 @@ export default async function GroupPage({
                 <RoleBadge role="lead" />
               </span>
             )}
-            {deputies.map((m) => (
+            {[...mainAdmins.filter((a) => adminGroupRole.get(a.id) === "DEPUTY" && a.id !== group.createdById), ...deputies].map((m) => (
               <span key={m.id} className="inline-flex items-center gap-1.5">
                 <Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />
                 <span className="font-medium">{m.name}</span>
@@ -162,16 +165,19 @@ export default async function GroupPage({
           </div>
           <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
             {mainAdmins.map((a) => (
-              <li key={a.id} className="flex items-center gap-3 py-3">
+              <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
                 <Avatar name={a.name} src={avatarUrl(a.avatarKey)} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{a.name}</p>
                   <p className="truncate text-xs text-neutral-500">อยู่ทุกกลุ่มอัตโนมัติ</p>
                 </div>
-                <div className="flex flex-wrap justify-end gap-1">
-                  {a.id === group.createdById && <RoleBadge role="lead" />}
-                  <RoleBadge role="main" />
-                </div>
+                <RoleBadge role="main" />
+                <GroupRoleSelect
+                  userId={a.id}
+                  groupId={group.id}
+                  current={a.id === group.createdById ? "LEAD" : (adminGroupRole.get(a.id) ?? "MEMBER")}
+                  canEdit={manageGroup}
+                />
               </li>
             ))}
             {members.map((m) => (
