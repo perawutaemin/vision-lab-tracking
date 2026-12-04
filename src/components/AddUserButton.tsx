@@ -58,9 +58,6 @@ export function AddUserButton() {
           <Field label="รหัสนิสิต" required>
             <input name="studentId" required inputMode="numeric" maxLength={20} placeholder="เช่น 66010001" className="input h-10" />
           </Field>
-          <p className="text-xs text-neutral-500">
-            <span className="text-red-600">*</span> จำเป็นต้องกรอก
-          </p>
 
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
 
