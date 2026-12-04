@@ -27,8 +27,16 @@ export function groupColor(color?: string | null) {
   return GROUP_COLORS[color ?? ""] ?? GROUP_COLORS.blue;
 }
 
+// Academic titles / honorifics to skip so "ผศ.ดร.พลวัต ช่อผูก" becomes "พช", not "ผช".
+const TITLE_PREFIX = /^(?:ศ\.|รศ\.|ผศ\.|ดร\.|อ\.|นพ\.|พญ\.|อาจารย์(?=\s)|นางสาว|นาย|นาง|Prof\.|Assoc\.|Asst\.|Dr\.|Mr\.|Mrs\.|Ms\.)\s*/i;
+
 export function initials(name: string) {
-  const parts = name.trim().split(/\s+/);
+  let rest = name.trim();
+  for (let prev = ""; prev !== rest; ) {
+    prev = rest;
+    rest = rest.replace(TITLE_PREFIX, "");
+  }
+  const parts = (rest || name.trim()).split(/\s+/);
   return (parts[0]?.[0] ?? "?") + (parts[1]?.[0] ?? "");
 }
 

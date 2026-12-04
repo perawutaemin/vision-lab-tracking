@@ -12,7 +12,7 @@ async function main() {
   await prisma.user.deleteMany({ where: { role: "ADMIN", NOT: { email } } }); // drop admins from older usernames
   await prisma.user.upsert({
     where: { email },
-    update: { role: "ADMIN", passwordHash },
+    update: { role: "ADMIN", passwordHash, name },
     create: { email, name, role: "ADMIN", passwordHash },
   });
 
