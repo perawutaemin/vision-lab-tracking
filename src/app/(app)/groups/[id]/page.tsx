@@ -4,12 +4,16 @@ import { SquareKanban, Users } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { BackLink } from "@/components/BackLink";
 import { DeleteGroupButton } from "@/components/DeleteGroupButton";
-import { GroupAdminToggle, RoleBadge } from "@/components/GroupRoles";
+import { GroupRoleSelect, RoleBadge } from "@/components/GroupRoles";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { AddMemberControl, RemoveFromGroupButton } from "@/components/Membership";
+import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { canManageGroup, canManageMembers, groupRoleOf, isMainAdmin } from "@/lib/permissions";
 import { getBoardData } from "@/lib/queries";
-import { avatarUrl, groupColor } from "@/lib/ui";
+import { GROUP_ROLE_LABEL, avatarUrl, groupBadge, groupColor, type GroupRoleKey } from "@/lib/ui";
+
+const ROLE_ORDER: Record<string, number> = { LEAD: 0, DEPUTY: 1, MEMBER: 2 };
 
 export default async function GroupPage({
   params,
@@ -22,33 +26,44 @@ export default async function GroupPage({
   const { tab } = await searchParams;
   const view = tab === "members" ? "members" : "board";
 
+  const me = await requireUser();
+  const myRole = await groupRoleOf(me, id);
+  if (!myRole) notFound(); // not in this group (and not ผู้ดูแลหลัก): behave as if it doesn't exist
+
   const group = await prisma.group.findUnique({
     where: { id },
-    include: {
-      memberships: {
-        orderBy: [{ isAdmin: "desc" }, { user: { name: "asc" } }],
-        include: { user: { include: { _count: { select: { tasks: true, memberships: true } } } } },
-      },
-    },
+    include: { memberships: { include: { user: { include: { _count: { select: { createdTasks: true, memberships: true } } } } } } },
   });
   if (!group) notFound();
-  const members = group.memberships.map((m) => ({ ...m.user, isGroupAdmin: m.isAdmin, otherGroups: m.user._count.memberships - 1 }));
+
+  const manageGroup = canManageGroup(myRole);
+  const manageMembers = canManageMembers(myRole);
+
+  const members = group.memberships
+    .map((m) => ({ ...m.user, groupRole: m.role as GroupRoleKey, otherGroups: m.user._count.memberships - 1 }))
+    .sort((a, b) => ROLE_ORDER[a.groupRole] - ROLE_ORDER[b.groupRole] || a.name.localeCompare(b.name, "th"));
+  const leaders = members.filter((m) => m.groupRole !== "MEMBER");
 
   const [board, available, mainAdmins] = await Promise.all([
     getBoardData({ groupId: id }),
-    prisma.user.findMany({
-      where: { role: "MEMBER", memberships: { none: { groupId: id } } },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, avatarKey: true, memberships: { select: { group: { select: { name: true } } } } },
-    }),
-    // The professor (system admin) is the main admin of every group.
-    prisma.user.findMany({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, avatarKey: true, username: true } }),
+    manageMembers
+      ? prisma.user.findMany({
+          where: { role: { not: "ADMIN" }, memberships: { none: { groupId: id } } },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, avatarKey: true, memberships: { select: { group: { select: { name: true } } } } },
+        })
+      : Promise.resolve([]),
+    // ผู้ดูแลหลัก are in every group automatically.
+    prisma.user.findMany({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, avatarKey: true } }),
   ]);
-  const subAdmins = members.filter((m) => m.isGroupAdmin);
   const openTasks = board.tasks.filter((t) => t.status !== "DONE").length;
   const done = board.tasks.length - openTasks;
   const pct = board.tasks.length ? Math.round((done / board.tasks.length) * 100) : 0;
   const color = groupColor(group.color);
+
+  /** Who may remove this member: ผู้ดูแลหลัก/หัวหน้า anyone (not themselves), รองหัวหน้า only ordinary members. */
+  const canRemove = (m: (typeof members)[number]) =>
+    manageMembers && m.id !== me.id && (myRole === "ADMIN" || myRole === "LEAD" || m.groupRole === "MEMBER");
 
   const tabClass = (active: boolean) =>
     `relative flex h-11 items-center gap-2 px-1 text-sm transition ${
@@ -61,8 +76,8 @@ export default async function GroupPage({
     <>
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <BackLink href="/groups" label="กลุ่มวิจัยทั้งหมด" />
-        <DeleteGroupButton groupId={id} groupName={group.name} taskCount={board.tasks.length} memberCount={members.length} />
+        <BackLink href="/groups" label={isMainAdmin(me) ? "กลุ่มวิจัยทั้งหมด" : "กลุ่มของฉัน"} />
+        {manageGroup && <DeleteGroupButton groupId={id} groupName={group.name} taskCount={board.tasks.length} memberCount={members.length} />}
       </div>
 
       <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
@@ -70,27 +85,21 @@ export default async function GroupPage({
           <div className="flex items-center gap-2.5">
             <span className={`h-3 w-3 shrink-0 rounded-full ${color.dot}`} />
             <h1 className="truncate text-2xl font-semibold tracking-tight">{group.name}</h1>
+            {myRole !== "ADMIN" && <span className="text-xs text-neutral-500">คุณเป็น{GROUP_ROLE_LABEL[myRole]}</span>}
           </div>
           {group.description && <p className="mt-1 text-sm text-neutral-500">{group.description}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            {mainAdmins.map((a) => (
-              <span key={a.id} className="inline-flex items-center gap-1.5">
-                <Avatar name={a.name} src={avatarUrl(a.avatarKey)} size="sm" />
-                <span className="font-medium">{a.name}</span>
-                <RoleBadge role="main" />
-              </span>
-            ))}
-            {subAdmins.map((m) => (
-              <Link key={m.id} href={`/users/${m.id}`} className="inline-flex items-center gap-1.5 hover:opacity-80">
+            {leaders.map((m) => (
+              <span key={m.id} className="inline-flex items-center gap-1.5">
                 <Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />
                 <span className="font-medium">{m.name}</span>
-                <RoleBadge role="sub" />
-              </Link>
+                <RoleBadge role={groupBadge(m.groupRole)} />
+              </span>
             ))}
-            {subAdmins.length === 0 && (
-              <Link href={`/groups/${id}?tab=members`} className="text-xs text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200">
-                ยังไม่มีผู้ดูแลย่อย · เลือกได้ในแท็บสมาชิก
-              </Link>
+            {!leaders.some((m) => m.groupRole === "LEAD") && (
+              <span className="text-xs text-neutral-400">
+                ยังไม่มีหัวหน้าโปรเจ็ค{manageGroup ? " · ตั้งได้ในแท็บสมาชิก" : ""}
+              </span>
             )}
           </div>
         </div>
@@ -105,7 +114,9 @@ export default async function GroupPage({
           </Link>
           <div className="w-40">
             <div className="flex justify-between text-xs text-neutral-500">
-              <span>เสร็จแล้ว {done}/{board.tasks.length}</span>
+              <span>
+                เสร็จแล้ว {done}/{board.tasks.length}
+              </span>
               <span className="tabular-nums">{pct}%</span>
             </div>
             <div className="mt-1.5 h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800">
@@ -135,7 +146,7 @@ export default async function GroupPage({
         <section className="card p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-medium">สมาชิกในกลุ่ม</h2>
-            {available.length > 0 && (
+            {manageMembers && available.length > 0 && (
               <AddMemberControl
                 groupId={group.id}
                 candidates={available.map((u) => ({ id: u.id, name: u.name, avatarKey: u.avatarKey, groupNames: u.memberships.map((m) => m.group.name) }))}
@@ -147,40 +158,45 @@ export default async function GroupPage({
               <li key={a.id} className="flex items-center gap-3 py-3">
                 <Avatar name={a.name} src={avatarUrl(a.avatarKey)} />
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                    <span className="truncate">{a.name}</span>
-                    <RoleBadge role="main" />
-                  </p>
-                  <p className="truncate text-xs text-neutral-500">ดูแลทุกกลุ่ม</p>
+                  <p className="truncate text-sm font-medium">{a.name}</p>
+                  <p className="truncate text-xs text-neutral-500">อยู่ทุกกลุ่มอัตโนมัติ</p>
                 </div>
+                <RoleBadge role="main" />
               </li>
             ))}
             {members.map((m) => (
-              <li key={m.id} className="flex items-center gap-3 py-3">
-                <Link href={`/users/${m.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl hover:opacity-80">
+              <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
                   <Avatar name={m.name} src={avatarUrl(m.avatarKey)} />
                   <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                      <span className="truncate">{m.name}</span>
-                      {m.isGroupAdmin && <RoleBadge role="sub" />}
+                    <p className="truncate text-sm font-medium">
+                      {m.name}
+                      {m.id === me.id && <span className="ml-1.5 text-xs font-normal text-neutral-400">(คุณ)</span>}
                     </p>
                     <p className="truncate text-xs text-neutral-500">
                       @{m.username}
-                      {m.studentId && ` · ${m.studentId}`} · {m._count.tasks} งาน
+                      {m.studentId && ` · ${m.studentId}`} · สร้าง {m._count.createdTasks} การ์ด
                       {m.otherGroups > 0 && ` · อยู่อีก ${m.otherGroups} กลุ่ม`}
                     </p>
                   </div>
-                </Link>
-                <GroupAdminToggle member={{ id: m.id, name: m.name, avatarKey: m.avatarKey, isGroupAdmin: m.isGroupAdmin }} groupId={group.id} groupName={group.name} />
-                <RemoveFromGroupButton
-                  person={{ id: m.id, name: m.name, avatarKey: m.avatarKey }}
-                  group={{ id: group.id, name: group.name, color: group.color }}
-                  isAdmin={m.isGroupAdmin}
-                  otherGroups={m.otherGroups}
+                </div>
+                <GroupRoleSelect
+                  userId={m.id}
+                  groupId={group.id}
+                  current={m.groupRole}
+                  canEdit={manageGroup && !(myRole === "LEAD" && m.id === me.id)}
                 />
+                {canRemove(m) && (
+                  <RemoveFromGroupButton
+                    person={{ id: m.id, name: m.name, avatarKey: m.avatarKey }}
+                    group={{ id: group.id, name: group.name, color: group.color }}
+                    isAdmin={m.groupRole !== "MEMBER"}
+                    otherGroups={m.otherGroups}
+                  />
+                )}
               </li>
             ))}
-            {members.length === 0 && <li className="py-8 text-center text-sm text-neutral-400">ยังไม่มีสมาชิก เพิ่มจากปุ่มด้านบนได้เลย</li>}
+            {members.length === 0 && <li className="py-8 text-center text-sm text-neutral-400">ยังไม่มีสมาชิก</li>}
           </ul>
         </section>
       )}

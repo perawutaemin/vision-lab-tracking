@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { BackLink } from "@/components/BackLink";
-import { GroupAdminToggle, RoleBadge } from "@/components/GroupRoles";
+import { GroupRoleSelect, RoleBadge } from "@/components/GroupRoles";
+import { PasswordButton } from "@/components/PasswordButton";
 import { JoinGroupControl, RemoveFromGroupButton } from "@/components/Membership";
 import { RoleSelect } from "@/components/RoleSelect";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { STATUSES, avatarUrl, groupColor, userRole } from "@/lib/ui";
+import { STATUSES, avatarUrl, groupColor, userRole, type GroupRoleKey } from "@/lib/ui";
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -62,18 +63,22 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <RoleBadge role={role} />
-            <span className="text-xs text-neutral-500">{role === "main" ? "ดูแลทุกกลุ่ม" : `อยู่ ${user.memberships.length} กลุ่ม`}</span>
+            <span className="text-xs text-neutral-500">{role === "main" ? "อยู่ทุกกลุ่มอัตโนมัติ" : `อยู่ ${user.memberships.length} กลุ่ม`}</span>
+            {!user.passwordHash && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">ยังไม่มีรหัสผ่าน · เข้าระบบไม่ได้</span>}
           </div>
         </div>
-        <div>
+        <div className="flex flex-wrap items-end gap-2">
+          <PasswordButton user={{ id: user.id, name: user.name, username: user.username }} hasPassword={!!user.passwordHash} />
+          <div>
           <p className="mb-1 text-xs text-neutral-500">บทบาท</p>
           <RoleSelect
-            user={{ id: user.id, name: user.name, username: user.username, groups: user.memberships.map((m) => ({ id: m.group.id, name: m.group.name, color: m.group.color, isAdmin: m.isAdmin })) }}
+            user={{ id: user.id, name: user.name }}
             current={role}
             isSelf={user.id === me.id}
             showSelfHint
             className="w-44"
           />
+          </div>
         </div>
       </section>
 
@@ -94,17 +99,12 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
                     <Link href={`/groups/${m.groupId}`} className="flex min-w-0 flex-1 items-center gap-2.5 hover:opacity-80">
                       <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${c.dot}`} />
                       <span className="truncate text-sm font-medium">{m.group.name}</span>
-                      <RoleBadge role={m.isAdmin ? "sub" : "student"} />
                     </Link>
-                    <GroupAdminToggle
-                      member={{ id: user.id, name: user.name, avatarKey: user.avatarKey, isGroupAdmin: m.isAdmin }}
-                      groupId={m.groupId}
-                      groupName={m.group.name}
-                    />
+                    <GroupRoleSelect userId={user.id} groupId={m.groupId} current={m.role as GroupRoleKey} canEdit />
                     <RemoveFromGroupButton
                       person={{ id: user.id, name: user.name, avatarKey: user.avatarKey }}
                       group={{ id: m.group.id, name: m.group.name, color: m.group.color }}
-                      isAdmin={m.isAdmin}
+                      isAdmin={m.role !== "MEMBER"}
                       otherGroups={user.memberships.length - 1}
                       label="ออกจากกลุ่ม"
                     />

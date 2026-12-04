@@ -12,7 +12,7 @@ model User {
   name         String
   username     String   @unique @map("email") // login name; column kept as "email" so no data moves
   passwordHash String?
-  role         String   @default("MEMBER") // ADMIN | MEMBER
+  role         String   @default("MEMBER") // ADMIN = ผู้ดูแลหลัก (all groups), LEAD = หัวหน้าโปรเจ็ค (can create groups), MEMBER = นิสิต
   studentId    String?
   avatarKey    String?      @unique // profile photo file in UPLOAD_DIR
   tasks        Task[]       @relation("TaskAssignee")
@@ -75,6 +75,7 @@ model Activity {
   action    String   // e.g. task.created, task.moved, group.deleted
   text      String   // Thai sentence without the actor, e.g. เพิ่มการ์ด “X” ใน Medical Imaging
   href      String?  // where clicking the notification goes (null if the target was deleted)
+  groupId   String?  // group the activity belongs to; decides who sees it (no FK so history survives deletes)
   createdAt DateTime @default(now())
 
   @@index([createdAt])
@@ -86,7 +87,7 @@ model Membership {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   groupId   String
   group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  isAdmin   Boolean  @default(false) // ผู้ดูแลย่อย of this group, chosen by a ผู้ดูแลหลัก
+  role      String   @default("MEMBER") // LEAD = หัวหน้าโปรเจ็ค (1 per group), DEPUTY = รองหัวหน้า, MEMBER = สมาชิก
   createdAt DateTime @default(now())
 
   @@id([userId, groupId])

@@ -1,13 +1,17 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
+import { canUseBoard, groupRoleOf, isMainAdmin } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
 import { groupHref, logActivity, q } from "@/lib/activity";
 import { INLINE_IMAGE_TYPES, readStoredFile, removeFiles } from "@/lib/storage";
 
-async function authorized() {
+/** Signed in and allowed to use the board of the attachment's group. */
+async function authorizedFor(taskGroupId: string | null) {
   const user = await getCurrentUser();
-  return user?.role === "ADMIN" ? user : null;
+  if (!user) return null;
+  const ok = taskGroupId ? canUseBoard(await groupRoleOf(user, taskGroupId)) : isMainAdmin(user);
+  return ok ? user : null;
 }
 
 function contentDisposition(type: "inline" | "attachment", filename: string) {
@@ -16,10 +20,10 @@ function contentDisposition(type: "inline" | "attachment", filename: string) {
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await authorized())) return new NextResponse("Unauthorized", { status: 401 });
   const { id } = await params;
-  const attachment = await prisma.attachment.findUnique({ where: { id } });
+  const attachment = await prisma.attachment.findUnique({ where: { id }, include: { task: { select: { groupId: true } } } });
   if (!attachment) return new NextResponse("Not found", { status: 404 });
+  if (!(await authorizedFor(attachment.task.groupId))) return new NextResponse("Forbidden", { status: 403 });
 
   let body: Buffer;
   try {
@@ -41,14 +45,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const me = await authorized();
-  if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
   const attachment = await prisma.attachment.findUnique({ where: { id }, include: { task: { select: { title: true, groupId: true } } } });
   if (!attachment) return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const me = await authorizedFor(attachment.task.groupId);
+  if (!me) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   await prisma.attachment.delete({ where: { id } });
   await removeFiles([attachment.storageKey]);
-  await logActivity(me.id, "attachment.deleted", `ลบไฟล์ ${q(attachment.filename)} จากการ์ด ${q(attachment.task.title)}`, groupHref(attachment.task.groupId));
+  await logActivity(me.id, "attachment.deleted", `ลบไฟล์ ${q(attachment.filename)} จากการ์ด ${q(attachment.task.title)}`, groupHref(attachment.task.groupId), attachment.task.groupId);
   revalidatePath("/", "layout");
   return NextResponse.json({ ok: true });
 }

@@ -57,19 +57,33 @@ export function relativeTime(date: Date | string, now: Date = new Date()) {
   return d.toLocaleDateString("th-TH", { day: "numeric", month: "short" });
 }
 
-export type UserRoleKey = "student" | "sub" | "main";
+export type UserRoleKey = "student" | "lead" | "main";
 
+/** System-level roles (users page). */
 export const USER_ROLES: { key: UserRoleKey; label: string; description: string }[] = [
-  { key: "student", label: "นิสิต", description: "สมาชิกทั่วไปของกลุ่ม" },
-  { key: "sub", label: "ผู้ดูแลย่อย", description: "ช่วยดูแลกลุ่มที่เลือก (ได้หลายกลุ่ม)" },
-  { key: "main", label: "ผู้ดูแลหลัก", description: "ดูแลทุกกลุ่มและเข้าสู่ระบบได้" },
+  { key: "student", label: "นิสิต", description: "เห็นและทำงานในกลุ่มที่ตัวเองอยู่" },
+  { key: "lead", label: "หัวหน้าโปรเจ็ค", description: "สร้างกลุ่มเองได้ และเป็นหัวหน้าของกลุ่มที่สร้าง" },
+  { key: "main", label: "ผู้ดูแลหลัก", description: "อยู่ทุกกลุ่มอัตโนมัติ จัดการได้ทุกอย่าง" },
 ];
 
-/** ADMIN = ผู้ดูแลหลัก (all groups); ผู้ดูแลย่อย of at least one group; otherwise นิสิต. */
-export function userRole(u: { role: string; memberships?: { isAdmin: boolean }[] }): UserRoleKey {
+/** ADMIN = ผู้ดูแลหลัก, LEAD = หัวหน้าโปรเจ็ค (can create groups), otherwise นิสิต. */
+export function userRole(u: { role: string }): UserRoleKey {
   if (u.role === "ADMIN") return "main";
-  if (u.memberships?.some((m) => m.isAdmin)) return "sub";
+  if (u.role === "LEAD") return "lead";
   return "student";
 }
 
+/** Roles inside one group. */
+export type GroupRoleKey = "LEAD" | "DEPUTY" | "MEMBER";
+export const GROUP_ROLE_LABEL: Record<GroupRoleKey | "ADMIN", string> = {
+  ADMIN: "ผู้ดูแลหลัก",
+  LEAD: "หัวหน้าโปรเจ็ค",
+  DEPUTY: "รองหัวหน้า",
+  MEMBER: "สมาชิก",
+};
+
 export const roleLabel = (key: UserRoleKey) => USER_ROLES.find((r) => r.key === key)!.label;
+
+/** Badge variants for roles (system and per-group). Kept here so server pages can use groupBadge(). */
+export type BadgeRole = "main" | "lead" | "deputy" | "member" | "student";
+export const groupBadge = (r: string): BadgeRole => (r === "LEAD" ? "lead" : r === "DEPUTY" ? "deputy" : "member");

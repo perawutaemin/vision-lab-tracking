@@ -3,16 +3,20 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/db";
-import { requireAdmin } from "@/lib/auth";
-import { SESSION_COOKIE } from "@/lib/session";
-import { GROUP_COLORS, isStatus, roleLabel, userRole, type UserRoleKey } from "@/lib/ui";
 import bcrypt from "bcryptjs";
+import { prisma } from "@/lib/db";
+import { requireAdmin, requireUser } from "@/lib/auth";
+import { SESSION_COOKIE } from "@/lib/session";
+import { GROUP_COLORS, GROUP_ROLE_LABEL, isStatus, roleLabel, userRole, type GroupRoleKey, type UserRoleKey } from "@/lib/ui";
 import { removeFiles } from "@/lib/storage";
 import { groupHref, logActivity, q, statusLabel } from "@/lib/activity";
+import { Forbidden, assertGroup, canCreateGroup, canManageGroup, canManageMembers, canUseBoard, groupRoleOf } from "@/lib/permissions";
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const optional = (v: FormDataEntryValue | null) => str(v) || null;
+const done = () => revalidatePath("/", "layout");
+
+export type ActionResult = { ok: true; id: string } | { ok: false; error: string };
 
 export async function logout() {
   (await cookies()).delete(SESSION_COOKIE);
@@ -20,162 +24,178 @@ export async function logout() {
 }
 
 // ---------- Groups ----------
-export type ActionResult = { ok: true; id: string } | { ok: false; error: string };
 
+/** ผู้ดูแลหลัก or a หัวหน้าโปรเจ็ค can create groups; a หัวหน้าโปรเจ็ค becomes the new group's หัวหน้า. */
 export async function createGroup(formData: FormData): Promise<ActionResult> {
-  const me = await requireAdmin();
+  const me = await requireUser();
+  if (!canCreateGroup(me)) return { ok: false, error: "บัญชีนี้สร้างกลุ่มไม่ได้" };
   const name = str(formData.get("name"));
   if (!name) return { ok: false, error: "กรุณาใส่ชื่อกลุ่ม" };
   const color = str(formData.get("color"));
   const memberIds = [...new Set(formData.getAll("memberIds").filter((v): v is string => typeof v === "string" && v.length > 0))];
-  // Only students / sub-admins join groups; main admins already oversee every group.
+  // ผู้ดูแลหลัก are in every group automatically, so they're never stored as members.
   const members = memberIds.length
-    ? await prisma.user.findMany({ where: { id: { in: memberIds }, role: "MEMBER" }, select: { id: true } })
+    ? await prisma.user.findMany({ where: { id: { in: memberIds }, role: { not: "ADMIN" }, NOT: { id: me.id } }, select: { id: true } })
     : [];
+  const creatorIsLead = me.role === "LEAD";
   const group = await prisma.group.create({
     data: {
       name,
       description: optional(formData.get("description")),
       color: color in GROUP_COLORS ? color : "blue",
-      memberships: { create: members.map((m) => ({ userId: m.id })) },
+      memberships: {
+        create: [...(creatorIsLead ? [{ userId: me.id, role: "LEAD" }] : []), ...members.map((m) => ({ userId: m.id, role: "MEMBER" }))],
+      },
     },
   });
-  await logActivity(me.id, "group.created", `สร้างกลุ่ม ${q(name)}${members.length ? ` พร้อมสมาชิก ${members.length} คน` : ""}`, groupHref(group.id));
-  revalidatePath("/", "layout");
+  const extra = members.length ? ` พร้อมสมาชิก ${members.length} คน` : "";
+  await logActivity(me.id, "group.created", `สร้างกลุ่ม ${q(name)}${extra}`, groupHref(group.id), group.id);
+  done();
   return { ok: true, id: group.id };
 }
 
 export async function deleteGroup(groupId: string) {
-  const me = await requireAdmin();
+  const me = await requireUser();
+  await assertGroup(me, groupId, canManageGroup);
   const group = await prisma.group.findUnique({ where: { id: groupId }, select: { name: true } });
   const files = await prisma.attachment.findMany({ where: { task: { groupId } }, select: { storageKey: true } });
-  await prisma.group.delete({ where: { id: groupId } }); // cascades to tasks and attachment rows
+  await prisma.group.delete({ where: { id: groupId } }); // cascades to tasks, memberships and attachment rows
   await removeFiles(files.map((f) => f.storageKey));
-  if (group) await logActivity(me.id, "group.deleted", `ลบกลุ่ม ${q(group.name)}`, null);
-  revalidatePath("/", "layout");
+  if (group) await logActivity(me.id, "group.deleted", `ลบกลุ่ม ${q(group.name)}`, null, groupId);
+  done();
   redirect("/groups");
 }
 
-// ---------- Users ----------
+/** Add someone to a group (they keep their other groups). หัวหน้า / รองหัวหน้า / ผู้ดูแลหลัก. */
+export async function addToGroup(userId: string, groupId: string) {
+  const me = await requireUser();
+  await assertGroup(me, groupId, canManageMembers);
+  const [user, group] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true, role: true } }),
+    prisma.group.findUnique({ where: { id: groupId }, select: { name: true } }),
+  ]);
+  if (!user || !group || user.role === "ADMIN") return;
+  if (await prisma.membership.findUnique({ where: { userId_groupId: { userId, groupId } } })) return;
+  await prisma.membership.create({ data: { userId, groupId, role: "MEMBER" } });
+  await logActivity(me.id, "member.added", `เพิ่ม ${user.name} เข้ากลุ่ม ${group.name}`, groupHref(groupId), groupId);
+  done();
+}
+
+/**
+ * Remove someone from one group (their other groups are untouched).
+ * รองหัวหน้า can remove ordinary members only; หัวหน้า can remove anyone but themselves.
+ */
+export async function removeFromGroup(userId: string, groupId: string) {
+  const me = await requireUser();
+  const myRole = await assertGroup(me, groupId, canManageMembers);
+  const m = await prisma.membership.findUnique({
+    where: { userId_groupId: { userId, groupId } },
+    include: { user: { select: { name: true } }, group: { select: { name: true } } },
+  });
+  if (!m) return;
+  if (myRole === "DEPUTY" && m.role !== "MEMBER") throw new Forbidden("รองหัวหน้านำออกได้เฉพาะสมาชิกทั่วไป");
+  if (myRole === "LEAD" && userId === me.id) throw new Forbidden("หัวหน้าโปรเจ็คออกจากกลุ่มเองไม่ได้ ให้โอนหัวหน้าก่อน");
+  await prisma.membership.delete({ where: { userId_groupId: { userId, groupId } } });
+  await logActivity(me.id, "member.removed", `นำ ${m.user.name} ออกจากกลุ่ม ${m.group.name}`, groupHref(groupId), groupId);
+  done();
+}
+
+/**
+ * Set someone's role inside a group. Only ผู้ดูแลหลัก or the group's หัวหน้าโปรเจ็ค.
+ * A group has one หัวหน้าโปรเจ็ค: appointing a new one turns the previous one into รองหัวหน้า.
+ */
+export async function setMemberRole(userId: string, groupId: string, role: GroupRoleKey): Promise<ActionResult> {
+  const me = await requireUser();
+  const myRole = await groupRoleOf(me, groupId);
+  if (!canManageGroup(myRole)) return { ok: false, error: "เฉพาะหัวหน้าโปรเจ็คหรือผู้ดูแลหลักเท่านั้น" };
+  if (!["LEAD", "DEPUTY", "MEMBER"].includes(role)) return { ok: false, error: "บทบาทไม่ถูกต้อง" };
+  const m = await prisma.membership.findUnique({
+    where: { userId_groupId: { userId, groupId } },
+    include: { user: { select: { name: true } }, group: { select: { name: true } } },
+  });
+  if (!m) return { ok: false, error: "คนนี้ไม่ได้อยู่ในกลุ่ม" };
+  if (m.role === role) return { ok: true, id: userId };
+  if (myRole === "LEAD" && userId === me.id) return { ok: false, error: "เปลี่ยนบทบาทตัวเองไม่ได้ ถ้าจะโอนหัวหน้า ให้ตั้งคนอื่นเป็นหัวหน้าโปรเจ็ค" };
+
+  await prisma.$transaction([
+    ...(role === "LEAD"
+      ? [prisma.membership.updateMany({ where: { groupId, role: "LEAD", NOT: { userId } }, data: { role: "DEPUTY" } })]
+      : []),
+    prisma.membership.update({ where: { userId_groupId: { userId, groupId } }, data: { role } }),
+  ]);
+  await logActivity(
+    me.id,
+    "group.role",
+    `ตั้ง ${m.user.name} เป็น${GROUP_ROLE_LABEL[role]}ของกลุ่ม ${m.group.name}`,
+    groupHref(groupId),
+    groupId,
+  );
+  done();
+  return { ok: true, id: userId };
+}
+
+// ---------- Users (ผู้ดูแลหลัก only) ----------
+
 export async function createUser(formData: FormData): Promise<ActionResult> {
   const me = await requireAdmin();
   const name = str(formData.get("name"));
   const username = str(formData.get("username")).toLowerCase();
   const studentId = str(formData.get("studentId"));
+  const password = String(formData.get("password") ?? "");
   if (!name) return { ok: false, error: "กรุณาใส่ชื่อ-นามสกุล" };
   if (!username) return { ok: false, error: "กรุณาใส่ Username" };
   if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
     return { ok: false, error: "Username ใช้ได้เฉพาะ a-z, 0-9, จุด, ขีดกลาง, ขีดล่าง และยาว 3–32 ตัว" };
   }
   if (!studentId) return { ok: false, error: "กรุณาใส่รหัสนิสิต" };
+  if (password.length < 4) return { ok: false, error: "รหัสผ่านอย่างน้อย 4 ตัวอักษร" };
   if (await prisma.user.findUnique({ where: { username } })) return { ok: false, error: "Username นี้มีคนใช้แล้ว" };
   if (await prisma.user.findFirst({ where: { studentId } })) return { ok: false, error: "รหัสนิสิตนี้มีในระบบแล้ว" };
-  const user = await prisma.user.create({ data: { name, username, studentId } });
+  const user = await prisma.user.create({ data: { name, username, studentId, passwordHash: await bcrypt.hash(password, 10) } });
   await logActivity(me.id, "user.created", `เพิ่มผู้ใช้ ${name}`, `/users/${user.id}`);
-  revalidatePath("/", "layout");
+  done();
   return { ok: true, id: user.id };
 }
 
-/** Add someone to a group (they keep their other groups). */
-export async function addToGroup(userId: string, groupId: string) {
+/** ผู้ดูแลหลัก sets or resets someone's login password. */
+export async function setPassword(userId: string, password: string): Promise<ActionResult> {
   const me = await requireAdmin();
-  const [user, group] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { name: true, role: true } }),
-    prisma.group.findUnique({ where: { id: groupId }, select: { name: true } }),
-  ]);
-  if (!user || !group || user.role !== "MEMBER") return;
-  const existing = await prisma.membership.findUnique({ where: { userId_groupId: { userId, groupId } } });
-  if (existing) return;
-  await prisma.membership.create({ data: { userId, groupId } });
-  await logActivity(me.id, "member.added", `เพิ่ม ${user.name} เข้ากลุ่ม ${group.name}`, groupHref(groupId));
-  revalidatePath("/", "layout");
+  if (password.length < 4) return { ok: false, error: "รหัสผ่านอย่างน้อย 4 ตัวอักษร" };
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+  if (!user) return { ok: false, error: "ไม่พบผู้ใช้" };
+  await prisma.user.update({ where: { id: userId }, data: { passwordHash: await bcrypt.hash(password, 10) } });
+  await logActivity(me.id, "user.password", `ตั้งรหัสผ่านใหม่ให้ ${user.name}`, `/users/${userId}`);
+  done();
+  return { ok: true, id: userId };
 }
 
-/** Remove someone from one group (their other groups are untouched). */
-export async function removeFromGroup(userId: string, groupId: string) {
+/** System role: ผู้ดูแลหลัก (all groups) · หัวหน้าโปรเจ็ค (can create groups) · นิสิต. */
+export async function setUserRole(userId: string, next: UserRoleKey): Promise<ActionResult> {
   const me = await requireAdmin();
-  const m = await prisma.membership.findUnique({
-    where: { userId_groupId: { userId, groupId } },
-    include: { user: { select: { name: true } }, group: { select: { name: true } } },
-  });
-  if (!m) return;
-  await prisma.membership.delete({ where: { userId_groupId: { userId, groupId } } });
-  await logActivity(me.id, "member.removed", `นำ ${m.user.name} ออกจากกลุ่ม ${m.group.name}`, groupHref(groupId));
-  revalidatePath("/", "layout");
-}
-
-/** Appoint or remove a ผู้ดูแลย่อย for one group. Only a ผู้ดูแลหลัก can do this. */
-export async function setGroupAdmin(userId: string, groupId: string, makeAdmin: boolean) {
-  const me = await requireAdmin();
-  const m = await prisma.membership.findUnique({
-    where: { userId_groupId: { userId, groupId } },
-    include: { user: { select: { name: true } }, group: { select: { name: true } } },
-  });
-  if (!m || m.isAdmin === makeAdmin) return;
-  await prisma.membership.update({ where: { userId_groupId: { userId, groupId } }, data: { isAdmin: makeAdmin } });
-  await logActivity(
-    me.id,
-    makeAdmin ? "group.admin.added" : "group.admin.removed",
-    makeAdmin ? `ตั้ง ${m.user.name} เป็นผู้ดูแลย่อยของกลุ่ม ${m.group.name}` : `ยกเลิกผู้ดูแลย่อยของ ${m.user.name} ในกลุ่ม ${m.group.name}`,
-    groupHref(groupId),
-  );
-  revalidatePath("/", "layout");
-}
-
-/**
- * Change a user's role: นิสิต, ผู้ดูแลย่อย (of the chosen groups among the ones they belong to),
- * ผู้ดูแลหลัก (ADMIN: all groups, logs in with their username + the password set here).
- */
-export async function setUserRole(
-  userId: string,
-  next: UserRoleKey,
-  opts: { password?: string; groupIds?: string[] } = {},
-): Promise<ActionResult> {
-  const me = await requireAdmin();
-  const user = await prisma.user.findUnique({ where: { id: userId }, include: { memberships: { include: { group: { select: { id: true, name: true } } } } } });
+  const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) return { ok: false, error: "ไม่พบผู้ใช้" };
   const current = userRole(user);
-  if (current === next && next !== "sub") return { ok: true, id: userId };
+  if (current === next) return { ok: true, id: userId };
   if (userId === me.id) return { ok: false, error: "เปลี่ยนบทบาทของตัวเองไม่ได้ ให้ผู้ดูแลหลักคนอื่นเปลี่ยนให้" };
   if (current === "main" && (await prisma.user.count({ where: { role: "ADMIN" } })) <= 1) {
     return { ok: false, error: "ต้องมีผู้ดูแลหลักอย่างน้อย 1 คน" };
   }
-
-  let detail = "";
-  if (next === "main") {
-    if (!opts.password || opts.password.length < 4) return { ok: false, error: "ตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร" };
-    await prisma.$transaction([
-      prisma.user.update({ where: { id: userId }, data: { role: "ADMIN", passwordHash: await bcrypt.hash(opts.password, 10) } }),
-      // Main admins oversee every group, so per-group memberships no longer apply.
-      prisma.membership.deleteMany({ where: { userId } }),
-    ]);
-  } else if (next === "sub") {
-    const mine = new Set(user.memberships.map((m) => m.groupId));
-    const chosen = (opts.groupIds ?? []).filter((id) => mine.has(id));
-    if (user.memberships.length === 0) return { ok: false, error: "ต้องอยู่ในกลุ่มอย่างน้อย 1 กลุ่มก่อน" };
-    if (chosen.length === 0) return { ok: false, error: "เลือกอย่างน้อย 1 กลุ่มที่จะให้ดูแล" };
-    await prisma.$transaction([
-      prisma.user.update({ where: { id: userId }, data: { role: "MEMBER", passwordHash: null } }),
-      prisma.membership.updateMany({ where: { userId }, data: { isAdmin: false } }),
-      prisma.membership.updateMany({ where: { userId, groupId: { in: chosen } }, data: { isAdmin: true } }),
-    ]);
-    detail = ` ของกลุ่ม ${user.memberships.filter((m) => chosen.includes(m.groupId)).map((m) => m.group.name).join(", ")}`;
-  } else {
-    await prisma.$transaction([
-      prisma.user.update({ where: { id: userId }, data: { role: "MEMBER", passwordHash: null } }),
-      prisma.membership.updateMany({ where: { userId }, data: { isAdmin: false } }),
-    ]);
-  }
-
-  const text = current === next ? `เปลี่ยนกลุ่มที่ ${user.name} เป็นผู้ดูแลย่อย${detail}` : `เปลี่ยนบทบาท ${user.name} จาก${roleLabel(current)} เป็น${roleLabel(next)}${detail}`;
-  await logActivity(me.id, "user.role", text, `/users/${userId}`);
-  revalidatePath("/", "layout");
+  const dbRole = next === "main" ? "ADMIN" : next === "lead" ? "LEAD" : "MEMBER";
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: userId }, data: { role: dbRole } }),
+    // ผู้ดูแลหลัก are in every group automatically, so their stored memberships are dropped.
+    ...(next === "main" ? [prisma.membership.deleteMany({ where: { userId } })] : []),
+  ]);
+  await logActivity(me.id, "user.role", `เปลี่ยนบทบาท ${user.name} จาก${roleLabel(current)} เป็น${roleLabel(next)}`, `/users/${userId}`);
+  done();
   return { ok: true, id: userId };
 }
 
-// ---------- Tasks ----------
+// ---------- Tasks (anyone in the group) ----------
+
 export async function createTask(input: { title: string; status: string; groupId: string | null; assigneeId: string | null }) {
-  const user = await requireAdmin();
+  const me = await requireUser();
+  await assertGroup(me, input.groupId, canUseBoard);
   const title = input.title.trim();
   if (!title || !isStatus(input.status)) return;
   const last = await prisma.task.findFirst({
@@ -190,30 +210,40 @@ export async function createTask(input: { title: string; status: string; groupId
       position: (last?.position ?? 0) + 1,
       groupId: input.groupId,
       assigneeId: input.assigneeId,
-      createdById: user.id,
+      createdById: me.id,
     },
   });
-  await logActivity(user.id, "task.created", `เพิ่มการ์ด ${q(title)}${task.group ? ` ใน ${task.group.name}` : ""}`, groupHref(task.groupId));
-  revalidatePath("/", "layout");
+  await logActivity(me.id, "task.created", `เพิ่มการ์ด ${q(title)}${task.group ? ` ใน ${task.group.name}` : ""}`, groupHref(task.groupId), task.groupId);
+  done();
+}
+
+async function taskGroup(taskId: string) {
+  const t = await prisma.task.findUnique({ where: { id: taskId }, select: { groupId: true } });
+  if (!t) throw new Forbidden("ไม่พบการ์ด");
+  return t.groupId;
 }
 
 export async function moveTask(taskId: string, status: string, position: number) {
-  const me = await requireAdmin();
+  const me = await requireUser();
+  await assertGroup(me, await taskGroup(taskId), canUseBoard);
   if (!isStatus(status) || !Number.isFinite(position)) return;
   const before = await prisma.task.findUnique({ where: { id: taskId }, select: { status: true } });
   const task = await prisma.task.update({ where: { id: taskId }, data: { status, position }, select: { title: true, groupId: true } });
   // Reordering within a column is noise; only log real status changes.
   if (before && before.status !== status) {
-    await logActivity(me.id, "task.moved", `ย้าย ${q(task.title)} จาก ${statusLabel(before.status)} ไป ${statusLabel(status)}`, groupHref(task.groupId));
+    await logActivity(me.id, "task.moved", `ย้าย ${q(task.title)} จาก ${statusLabel(before.status)} ไป ${statusLabel(status)}`, groupHref(task.groupId), task.groupId);
   }
-  revalidatePath("/", "layout");
+  done();
 }
 
 export async function updateTask(
   taskId: string,
   data: { title: string; description: string | null; assigneeId: string | null; groupId: string | null; dueDate: string | null },
 ) {
-  const me = await requireAdmin();
+  const me = await requireUser();
+  const from = await taskGroup(taskId);
+  await assertGroup(me, from, canUseBoard);
+  if (data.groupId !== from) await assertGroup(me, data.groupId, canUseBoard); // moving to another group
   const title = data.title.trim();
   if (!title) return;
   const task = await prisma.task.update({
@@ -226,21 +256,22 @@ export async function updateTask(
       dueDate: data.dueDate ? new Date(data.dueDate) : null,
     },
   });
-  await logActivity(me.id, "task.updated", `แก้ไขการ์ด ${q(title)}`, groupHref(task.groupId));
-  revalidatePath("/", "layout");
+  await logActivity(me.id, "task.updated", `แก้ไขการ์ด ${q(title)}`, groupHref(task.groupId), task.groupId);
+  done();
 }
 
 export async function deleteTask(taskId: string) {
-  const me = await requireAdmin();
+  const me = await requireUser();
+  await assertGroup(me, await taskGroup(taskId), canUseBoard);
   const files = await prisma.attachment.findMany({ where: { taskId }, select: { storageKey: true } });
   const task = await prisma.task.delete({ where: { id: taskId }, select: { title: true, groupId: true } });
   await removeFiles(files.map((f) => f.storageKey));
-  await logActivity(me.id, "task.deleted", `ลบการ์ด ${q(task.title)}`, groupHref(task.groupId));
-  revalidatePath("/", "layout");
+  await logActivity(me.id, "task.deleted", `ลบการ์ด ${q(task.title)}`, groupHref(task.groupId), task.groupId);
+  done();
 }
 
 // ---------- Notifications ----------
 export async function markNotificationsRead() {
-  const me = await requireAdmin();
+  const me = await requireUser();
   await prisma.user.update({ where: { id: me.id }, data: { notificationsReadAt: new Date() } });
 }

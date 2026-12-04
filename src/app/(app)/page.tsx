@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { AlertCircle, ArrowUpRight, CalendarClock, CheckCircle2, ListTodo, Sparkles, UsersRound, Users } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
+import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { isMainAdmin, visibleGroupIds } from "@/lib/permissions";
 import { STATUSES, avatarUrl, groupColor, relativeTime } from "@/lib/ui";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -18,24 +20,35 @@ export default async function DashboardPage() {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
+  const me = await requireUser();
+  const admin = isMainAdmin(me);
+  // ผู้ดูแลหลัก see the whole lab; everyone else sees only their own groups.
+  const ids = await visibleGroupIds(me);
+  const groupWhere = ids === "all" ? {} : { id: { in: ids } };
+  const taskWhere = ids === "all" ? {} : { groupId: { in: ids } };
+
   const [memberCount, ungrouped, groups, byStatus, upcoming, recent] = await Promise.all([
-    prisma.user.count({ where: { role: "MEMBER" } }),
-    prisma.user.count({ where: { role: "MEMBER", memberships: { none: {} } } }),
+    admin
+      ? prisma.user.count({ where: { role: { not: "ADMIN" } } })
+      : prisma.user.count({ where: { role: { not: "ADMIN" }, memberships: { some: { groupId: { in: ids as string[] } } } } }),
+    admin ? prisma.user.count({ where: { role: { not: "ADMIN" }, memberships: { none: {} } } }) : Promise.resolve(0),
     prisma.group.findMany({
+      where: groupWhere,
       orderBy: { name: "asc" },
       include: {
-        memberships: { orderBy: [{ isAdmin: "desc" }, { user: { name: "asc" } }], select: { user: { select: { id: true, name: true, avatarKey: true } } } },
+        memberships: { orderBy: [{ role: "asc" }, { user: { name: "asc" } }], select: { user: { select: { id: true, name: true, avatarKey: true } } } },
         tasks: { select: { status: true } },
       },
     }),
-    prisma.task.groupBy({ by: ["status"], _count: true }),
+    prisma.task.groupBy({ by: ["status"], where: taskWhere, _count: true }),
     prisma.task.findMany({
-      where: { status: { not: "DONE" }, dueDate: { not: null } },
+      where: { ...taskWhere, status: { not: "DONE" }, dueDate: { not: null } },
       orderBy: { dueDate: "asc" },
       take: 6,
       include: { group: { select: { id: true, name: true, color: true } } },
     }),
     prisma.task.findMany({
+      where: taskWhere,
       orderBy: { createdAt: "desc" },
       take: 6,
       include: {
@@ -53,8 +66,8 @@ export default async function DashboardPage() {
   const completion = total ? Math.round((done / total) * 100) : 0;
 
   const kpis = [
-    { label: "สมาชิก", value: memberCount, icon: Users, href: "/users" },
-    { label: "กลุ่มวิจัย", value: groups.length, icon: UsersRound, href: "/groups" },
+    { label: admin ? "สมาชิก" : "เพื่อนในกลุ่ม", value: memberCount, icon: Users, href: admin ? "/users" : "/groups" },
+    { label: admin ? "กลุ่มวิจัย" : "กลุ่มของฉัน", value: groups.length, icon: UsersRound, href: "/groups" },
     { label: "งานที่ยังไม่เสร็จ", value: open, icon: ListTodo, href: "/groups" },
     { label: "เสร็จแล้ว", value: `${completion}%`, sub: `${done} จาก ${total} งาน`, icon: CheckCircle2, href: "/groups" },
   ];

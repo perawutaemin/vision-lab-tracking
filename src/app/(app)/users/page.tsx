@@ -76,7 +76,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               {u.role === "ADMIN" ? "ทุกกลุ่ม" : u.memberships.length ? `${u.memberships.length} กลุ่ม` : "ยังไม่มีกลุ่ม"}
             </span>
             <RoleSelect
-              user={{ id: u.id, name: u.name, username: u.username, groups: u.memberships.map((m) => ({ ...m.group, isAdmin: m.isAdmin })) }}
+              user={{ id: u.id, name: u.name }}
               current={userRole(u)}
               isSelf={u.id === me.id}
               className="w-36 shrink-0"

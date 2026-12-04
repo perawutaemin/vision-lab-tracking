@@ -103,7 +103,7 @@ export function RemoveFromGroupButton({
             </span>
           </div>
           <ul className="mt-3 space-y-1 text-xs text-neutral-500">
-            {isAdmin && <li>• สิทธิ์ผู้ดูแลย่อยของกลุ่มนี้จะหายไปด้วย</li>}
+            {isAdmin && <li>• บทบาทหัวหน้า/รองหัวหน้าในกลุ่มนี้จะหายไปด้วย</li>}
             <li>• {otherGroups > 0 ? `ยังอยู่ในอีก ${otherGroups} กลุ่มตามเดิม` : "จะไม่มีกลุ่มเหลืออยู่"}</li>
             <li>• การ์ดที่สร้างไว้ยังอยู่ในกลุ่มนี้</li>
           </ul>

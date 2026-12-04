@@ -16,7 +16,6 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   const user = await prisma.user.findUnique({ where: { username } });
   const ok = user?.passwordHash ? await bcrypt.compare(password, user.passwordHash) : false;
   if (!user || !ok) return { error: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง" };
-  if (user.role !== "ADMIN") return { error: "บัญชีนี้ไม่มีสิทธิ์เข้าใช้งาน" };
 
   (await cookies()).set(SESSION_COOKIE, await signSession({ userId: user.id, role: user.role }), {
     httpOnly: true,

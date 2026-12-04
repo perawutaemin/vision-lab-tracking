@@ -10,11 +10,20 @@ export async function getCurrentUser() {
   return prisma.user.findUnique({ where: { id: session.userId } });
 }
 
-/** Every protected page and server action must call this; middleware alone is not enough. */
-export async function requireAdmin() {
+export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
+
+/** Any signed-in user. Every protected page and server action calls this (or requireAdmin); middleware alone is not enough. */
+export async function requireUser() {
   const user = await getCurrentUser();
   // Go through /logout (not /login) so a stale-but-validly-signed cookie is cleared;
   // otherwise middleware would bounce /login back to / forever.
-  if (!user || user.role !== "ADMIN") redirect("/logout");
+  if (!user || !user.passwordHash) redirect("/logout");
+  return user;
+}
+
+/** ผู้ดูแลหลัก only (users page, roles, passwords). Others are sent to the dashboard. */
+export async function requireAdmin() {
+  const user = await requireUser();
+  if (user.role !== "ADMIN") redirect("/");
   return user;
 }

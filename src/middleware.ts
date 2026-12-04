@@ -3,11 +3,13 @@ import { SESSION_COOKIE, verifySession } from "@/lib/session";
 
 export async function middleware(req: NextRequest) {
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
-  const isLogin = req.nextUrl.pathname.startsWith("/login");
-  const isAdmin = session?.role === "ADMIN";
+  const path = req.nextUrl.pathname;
+  const isLogin = path.startsWith("/login");
+  const isLogout = path.startsWith("/logout");
 
-  if (!isAdmin && !isLogin) return NextResponse.redirect(new URL("/login", req.url));
-  if (isAdmin && isLogin) return NextResponse.redirect(new URL("/", req.url));
+  // Any signed-in role may use the app; pages and actions check what each role can do.
+  if (!session && !isLogin && !isLogout) return NextResponse.redirect(new URL("/login", req.url));
+  if (session && isLogin) return NextResponse.redirect(new URL("/", req.url));
   return NextResponse.next();
 }
 

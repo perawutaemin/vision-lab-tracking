@@ -1,30 +1,39 @@
 import { cookies } from "next/headers";
 import { NotificationBell } from "@/components/NotificationBell";
 import { Sidebar } from "@/components/Sidebar";
-import { requireAdmin } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getNotifications } from "@/lib/notifications";
-import { SIDEBAR_COOKIE, avatarUrl } from "@/lib/ui";
+import { isMainAdmin, visibleGroupsWhere } from "@/lib/permissions";
+import { SIDEBAR_COOKIE, USER_ROLES, avatarUrl, userRole } from "@/lib/ui";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const admin = await requireAdmin();
-  const [groups, members, cookieStore, notifications] = await Promise.all([
+  const me = await requireUser();
+  const admin = isMainAdmin(me);
+  const [groups, users, cookieStore, notifications] = await Promise.all([
     prisma.group.findMany({
+      where: await visibleGroupsWhere(me),
       orderBy: { name: "asc" },
       select: { id: true, name: true, color: true, _count: { select: { memberships: true } } },
     }),
-    prisma.user.count(), // the users page lists everyone, including admins
+    admin ? prisma.user.count() : Promise.resolve(0),
     cookies(),
-    getNotifications(admin.id),
+    getNotifications(me.id),
   ]);
   const bell = <NotificationBell initial={notifications} />;
 
   return (
     <div className="md:flex">
       <Sidebar
-        admin={{ name: admin.name, username: admin.username, avatarUrl: avatarUrl(admin.avatarKey) }}
+        admin={{
+          name: me.name,
+          username: me.username,
+          avatarUrl: avatarUrl(me.avatarKey),
+          roleLabel: USER_ROLES.find((r) => r.key === userRole(me))!.label,
+        }}
+        isAdmin={admin}
         groups={groups.map((g) => ({ ...g, memberCount: g._count.memberships }))}
-        counts={{ members }}
+        counts={{ members: users }}
         initialCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed"}
         mobileHeaderRight={bell}
       />

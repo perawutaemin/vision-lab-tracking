@@ -1,4 +1,5 @@
 import { prisma } from "./db";
+import { visibleGroupIds } from "./permissions";
 import { avatarUrl } from "./ui";
 
 export type NotificationItem = {
@@ -12,15 +13,20 @@ export type NotificationItem = {
 };
 
 export async function getNotifications(userId: string, take = 30) {
-  const me = await prisma.user.findUnique({ where: { id: userId }, select: { notificationsReadAt: true } });
-  const readAt = me?.notificationsReadAt ?? new Date(0);
+  const me = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, notificationsReadAt: true } });
+  if (!me) return { items: [], unread: 0 };
+  const readAt = me.notificationsReadAt ?? new Date(0);
+  // ผู้ดูแลหลัก see everything; everyone else sees activity in their own groups (and things about themselves).
+  const ids = await visibleGroupIds(me);
+  const scope = ids === "all" ? {} : { OR: [{ groupId: { in: ids } }, { href: `/users/${me.id}` }] };
   const [rows, unread] = await Promise.all([
     prisma.activity.findMany({
+      where: scope,
       orderBy: { createdAt: "desc" },
       take,
       include: { actor: { select: { name: true, avatarKey: true } } },
     }),
-    prisma.activity.count({ where: { createdAt: { gt: readAt } } }),
+    prisma.activity.count({ where: { ...scope, createdAt: { gt: readAt } } }),
   ]);
   const items: NotificationItem[] = rows.map((a) => ({
     id: a.id,

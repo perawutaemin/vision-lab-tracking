@@ -58,6 +58,9 @@ export function AddUserButton() {
           <Field label="รหัสนิสิต" required>
             <input name="studentId" required inputMode="numeric" maxLength={20} placeholder="เช่น 66010001" className="input h-10" />
           </Field>
+          <Field label="รหัสผ่าน" hint="ใช้เข้าสู่ระบบ" required>
+            <input name="password" type="password" required minLength={4} autoComplete="new-password" placeholder="อย่างน้อย 4 ตัวอักษร" className="input h-10" />
+          </Field>
 
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
 

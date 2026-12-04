@@ -24,7 +24,9 @@ import { ProfileDialog } from "./ProfileDialog";
 import { Logo } from "./Logo";
 
 type Props = {
-  admin: { name: string; username: string; avatarUrl: string | null };
+  admin: { name: string; username: string; avatarUrl: string | null; roleLabel: string };
+  /** ผู้ดูแลหลัก: shows the users menu. */
+  isAdmin: boolean;
   groups: { id: string; name: string; color: string; memberCount: number }[];
   counts: { members: number };
   initialCollapsed: boolean;
@@ -32,7 +34,7 @@ type Props = {
   mobileHeaderRight?: React.ReactNode;
 };
 
-export function Sidebar({ admin, groups, counts, initialCollapsed, mobileHeaderRight }: Props) {
+export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobileHeaderRight }: Props) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -52,7 +54,7 @@ export function Sidebar({ admin, groups, counts, initialCollapsed, mobileHeaderR
   const nav: { href: string; label: string; icon: LucideIcon; badge?: number }[] = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
     { href: "/groups", label: "กลุ่มวิจัย", icon: UsersRound, badge: groups.length },
-    { href: "/users", label: "ผู้ใช้", icon: Users, badge: counts.members },
+    ...(isAdmin ? [{ href: "/users", label: "ผู้ใช้", icon: Users, badge: counts.members }] : []),
   ];
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 
@@ -294,7 +296,7 @@ function AccountMenu({ admin, mini }: { admin: Props["admin"]; mini: boolean }) 
           <>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{admin.name}</p>
-              <p className="truncate text-xs text-neutral-500">ผู้ดูแลระบบ</p>
+              <p className="truncate text-xs text-neutral-500">{admin.roleLabel}</p>
             </div>
             <ChevronsUpDown size={16} className="shrink-0 text-neutral-400" />
           </>
