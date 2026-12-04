@@ -18,9 +18,9 @@ export default async function DashboardPage() {
 
   const stats = [
     { label: "สมาชิก", value: memberCount, href: "/users" },
-    { label: "กลุ่ม", value: groups.length, href: "/groups" },
-    { label: "งานที่กำลังทำ", value: count("DOING"), href: "/board" },
-    { label: "งานเสร็จแล้ว", value: count("DONE"), href: "/board" },
+    { label: "กลุ่มวิจัย", value: groups.length, href: "/groups" },
+    { label: "งานที่กำลังทำ", value: count("DOING"), href: "/groups" },
+    { label: "งานเสร็จแล้ว", value: count("DONE"), href: "/groups" },
   ];
 
   return (
@@ -42,7 +42,7 @@ export default async function DashboardPage() {
         </Link>
       )}
 
-      <h2 className="mb-3 mt-10 text-lg font-semibold">กลุ่มทั้งหมด</h2>
+      <h2 className="mb-3 mt-10 text-lg font-semibold">กลุ่มวิจัย</h2>
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
         {groups.map((g) => {
           const done = g.tasks.filter((t) => t.status === "DONE").length;

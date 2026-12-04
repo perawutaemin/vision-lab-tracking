@@ -1,17 +1,27 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SquareKanban, UserMinus, Users } from "lucide-react";
 import { setUserGroup } from "@/app/actions";
-import { DeleteGroupButton } from "@/components/DeleteGroupButton";
 import { Avatar } from "@/components/Avatar";
 import { BackLink } from "@/components/BackLink";
+import { DeleteGroupButton } from "@/components/DeleteGroupButton";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { Select } from "@/components/Select";
 import { prisma } from "@/lib/db";
 import { getBoardData } from "@/lib/queries";
 import { groupColor } from "@/lib/ui";
 
-export default async function GroupPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function GroupPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { id } = await params;
+  const { tab } = await searchParams;
+  const view = tab === "members" ? "members" : "board";
+
   const group = await prisma.group.findUnique({
     where: { id },
     include: { members: { orderBy: { name: "asc" }, include: { _count: { select: { tasks: true } } } } },
@@ -22,6 +32,10 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
     getBoardData({ groupId: id }),
     prisma.user.findMany({ where: { role: "MEMBER", NOT: { groupId: id } }, orderBy: { name: "asc" }, include: { group: true } }),
   ]);
+  const openTasks = board.tasks.filter((t) => t.status !== "DONE").length;
+  const done = board.tasks.length - openTasks;
+  const pct = board.tasks.length ? Math.round((done / board.tasks.length) * 100) : 0;
+  const color = groupColor(group.color);
 
   async function addMember(formData: FormData) {
     "use server";
@@ -29,57 +43,108 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
     if (userId) await setUserGroup(userId, id);
   }
 
+  const tabClass = (active: boolean) =>
+    `relative flex h-11 items-center gap-2 px-1 text-sm transition ${
+      active
+        ? "font-medium text-neutral-900 after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-brand-blue dark:text-white"
+        : "text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+    }`;
+
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <BackLink href="/groups" label="กลุ่มทั้งหมด" />
-          <div className="mt-4 flex items-center gap-2">
-            <span className={`h-3 w-3 rounded-full ${groupColor(group.color).dot}`} />
-            <h1 className="text-2xl font-semibold tracking-tight">{group.name}</h1>
-          </div>
-          {group.description && <p className="mt-1 text-sm text-neutral-500">{group.description}</p>}
-        </div>
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <BackLink href="/groups" label="กลุ่มวิจัยทั้งหมด" />
         <DeleteGroupButton groupId={id} groupName={group.name} taskCount={board.tasks.length} memberCount={group.members.length} />
       </div>
 
-      <section className="card mb-8 p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-medium">สมาชิก ({group.members.length})</h2>
-          {available.length > 0 && (
-            <form action={addMember} className="flex gap-2">
-              <Select
-                name="userId"
-                required
-                placeholder="เลือกคนที่จะเพิ่ม…"
-                className="w-64"
-                options={available.map((u) => ({ value: u.id, label: u.name, avatar: u.name, hint: u.group ? u.group.name : "ไม่มีกลุ่ม" }))}
-              />
-              <button className="btn">เพิ่ม</button>
-            </form>
-          )}
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5">
+            <span className={`h-3 w-3 shrink-0 rounded-full ${color.dot}`} />
+            <h1 className="truncate text-2xl font-semibold tracking-tight">{group.name}</h1>
+          </div>
+          {group.description && <p className="mt-1 text-sm text-neutral-500">{group.description}</p>}
         </div>
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {group.members.map((m) => (
-            <li key={m.id} className="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
-              <Link href={`/users/${m.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-                <Avatar name={m.name} />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{m.name}</p>
-                  <p className="text-xs text-neutral-500">{m._count.tasks} งาน</p>
-                </div>
-              </Link>
-              <form action={setUserGroup.bind(null, m.id, null)}>
-                <button title="นำออกจากกลุ่ม" className="rounded-lg px-2 py-1 text-xs text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-neutral-700">✕</button>
-              </form>
-            </li>
-          ))}
-          {group.members.length === 0 && <li className="text-sm text-neutral-400">ยังไม่มีสมาชิก</li>}
-        </ul>
-      </section>
 
-      <h2 className="mb-3 text-lg font-semibold">กระดานงานของกลุ่ม</h2>
-      <KanbanBoard {...board} groupId={id} />
+        <div className="flex items-center gap-5">
+          <Link href={`/groups/${id}?tab=members`} className="flex -space-x-2" title="ดูสมาชิก">
+            {group.members.slice(0, 5).map((m) => (
+              <span key={m.id} className="rounded-full ring-2 ring-white dark:ring-neutral-900">
+                <Avatar name={m.name} />
+              </span>
+            ))}
+          </Link>
+          <div className="w-40">
+            <div className="flex justify-between text-xs text-neutral-500">
+              <span>เสร็จแล้ว {done}/{board.tasks.length}</span>
+              <span className="tabular-nums">{pct}%</span>
+            </div>
+            <div className="mt-1.5 h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800">
+              <div className={`h-1.5 rounded-full ${color.dot}`} style={{ width: `${pct}%` }} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <nav aria-label="มุมมองกลุ่ม" className="mb-6 mt-4 flex gap-6 border-b border-neutral-200 dark:border-neutral-800">
+        <Link href={`/groups/${id}`} aria-current={view === "board" ? "page" : undefined} className={tabClass(view === "board")}>
+          <SquareKanban size={16} />
+          กระดานงาน
+          <span className="rounded-full bg-neutral-100 px-1.5 text-xs tabular-nums text-neutral-500 dark:bg-neutral-800">{openTasks}</span>
+        </Link>
+        <Link href={`/groups/${id}?tab=members`} aria-current={view === "members" ? "page" : undefined} className={tabClass(view === "members")}>
+          <Users size={16} />
+          สมาชิก
+          <span className="rounded-full bg-neutral-100 px-1.5 text-xs tabular-nums text-neutral-500 dark:bg-neutral-800">{group.members.length}</span>
+        </Link>
+      </nav>
+
+      {view === "board" ? (
+        <KanbanBoard {...board} groupId={id} />
+      ) : (
+        <section className="card p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-medium">สมาชิกในกลุ่ม</h2>
+            {available.length > 0 && (
+              <form action={addMember} className="flex gap-2">
+                <Select
+                  name="userId"
+                  required
+                  placeholder="เลือกคนที่จะเพิ่ม…"
+                  className="w-64"
+                  options={available.map((u) => ({ value: u.id, label: u.name, avatar: u.name, hint: u.group ? u.group.name : "ไม่มีกลุ่ม" }))}
+                />
+                <button className="btn">เพิ่ม</button>
+              </form>
+            )}
+          </div>
+          <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+            {group.members.map((m) => (
+              <li key={m.id} className="flex items-center gap-3 py-3">
+                <Link href={`/users/${m.id}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-xl hover:opacity-80">
+                  <Avatar name={m.name} />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{m.name}</p>
+                    <p className="truncate text-xs text-neutral-500">
+                      {m.email}
+                      {m.studentId && ` · ${m.studentId}`} · {m._count.tasks} งาน
+                    </p>
+                  </div>
+                </Link>
+                <form action={setUserGroup.bind(null, m.id, null)}>
+                  <button className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-neutral-100">
+                    <UserMinus size={14} />
+                    นำออก
+                  </button>
+                </form>
+              </li>
+            ))}
+            {group.members.length === 0 && <li className="py-8 text-center text-sm text-neutral-400">ยังไม่มีสมาชิก เพิ่มจากปุ่มด้านบนได้เลย</li>}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

@@ -6,7 +6,8 @@ import { Select } from "@/components/Select";
 import { prisma } from "@/lib/db";
 import { GROUP_COLORS, groupColor } from "@/lib/ui";
 
-export default async function GroupsPage() {
+export default async function GroupsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
+  const { new: isNew } = await searchParams;
   const groups = await prisma.group.findMany({
     orderBy: { name: "asc" },
     include: { members: { select: { id: true, name: true }, orderBy: { name: "asc" } }, _count: { select: { tasks: true } } },
@@ -14,12 +15,12 @@ export default async function GroupsPage() {
 
   return (
     <>
-      <PageHeader title="กลุ่ม" subtitle={`${groups.length} กลุ่ม · ดูว่ากลุ่มไหนมีใครบ้าง`} />
+      <PageHeader title="กลุ่มวิจัย" subtitle={`${groups.length} กลุ่ม · เลือกกลุ่มเพื่อดูกระดานงานและสมาชิก`} />
 
-      <details className="card mb-6 p-4 [&_summary::-webkit-details-marker]:hidden">
+      <details open={!!isNew} className="card mb-6 p-4 [&_summary::-webkit-details-marker]:hidden">
         <summary className="cursor-pointer list-none text-sm font-medium">＋ สร้างกลุ่มใหม่</summary>
         <form action={createGroup} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_auto_auto]">
-          <input name="name" required placeholder="ชื่อกลุ่ม" className="input" />
+          <input name="name" required autoFocus={!!isNew} placeholder="ชื่อกลุ่ม" className="input" />
           <input name="description" placeholder="คำอธิบาย (ไม่บังคับ)" className="input" />
           <Select
             name="color"

@@ -12,7 +12,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  SquareKanban,
   Users,
   UsersRound,
   X,
@@ -26,7 +25,7 @@ import { Logo } from "./Logo";
 type Props = {
   admin: { name: string; email: string };
   groups: { id: string; name: string; color: string; _count: { members: number } }[];
-  counts: { members: number; openTasks: number };
+  counts: { members: number };
   initialCollapsed: boolean;
 };
 
@@ -49,8 +48,7 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
 
   const nav: { href: string; label: string; icon: LucideIcon; badge?: number }[] = [
     { href: "/", label: "ภาพรวม", icon: LayoutDashboard },
-    { href: "/board", label: "กระดานงาน", icon: SquareKanban, badge: counts.openTasks },
-    { href: "/groups", label: "กลุ่ม", icon: UsersRound, badge: groups.length },
+    { href: "/groups", label: "กลุ่มวิจัย", icon: UsersRound, badge: groups.length },
     { href: "/users", label: "ผู้ใช้", icon: Users, badge: counts.members },
   ];
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
@@ -85,14 +83,14 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
       {/* Primary action */}
       <div className={mini ? "px-3" : "px-3"}>
         <Link
-          href="/board"
-          title={mini ? "งานใหม่" : undefined}
+          href="/groups?new=1"
+          title={mini ? "สร้างกลุ่มใหม่" : undefined}
           className={`group flex h-10 items-center gap-2 rounded-xl bg-brand-navy text-sm font-medium text-white shadow-sm transition hover:bg-brand-navy/90 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200 ${
             mini ? "w-10 justify-center" : "px-3"
           }`}
         >
           <Plus size={18} className="shrink-0 transition group-hover:rotate-90" />
-          {!mini && <span>งานใหม่</span>}
+          {!mini && <span>สร้างกลุ่มใหม่</span>}
         </Link>
       </div>
 
@@ -153,7 +151,7 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
                 aria-expanded={groupsOpen}
                 className="flex items-center gap-1 py-1 text-xs font-medium uppercase tracking-wide text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
               >
-                กลุ่มวิจัย
+                เข้ากลุ่มด่วน
                 <ChevronDown size={14} className={`transition ${groupsOpen ? "" : "-rotate-90"}`} />
               </button>
               <Link

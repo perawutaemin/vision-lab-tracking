@@ -6,13 +6,12 @@ import { SIDEBAR_COOKIE } from "@/lib/ui";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
-  const [groups, members, openTasks, cookieStore] = await Promise.all([
+  const [groups, members, cookieStore] = await Promise.all([
     prisma.group.findMany({
       orderBy: { name: "asc" },
       select: { id: true, name: true, color: true, _count: { select: { members: true } } },
     }),
     prisma.user.count({ where: { role: "MEMBER" } }),
-    prisma.task.count({ where: { status: { not: "DONE" } } }),
     cookies(),
   ]);
 
@@ -21,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Sidebar
         admin={{ name: admin.name, email: admin.email }}
         groups={groups}
-        counts={{ members, openTasks }}
+        counts={{ members }}
         initialCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed"}
       />
       <main className="min-w-0 flex-1">
