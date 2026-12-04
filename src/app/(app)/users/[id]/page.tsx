@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { setUserGroup } from "@/app/actions";
 import { Avatar } from "@/components/Avatar";
 import { BackLink } from "@/components/BackLink";
 import { GroupChip } from "@/components/GroupChip";
-import { Select } from "@/components/Select";
+import { MoveGroupButton } from "@/components/MoveGroupDialog";
 import { prisma } from "@/lib/db";
-import { STATUSES, avatarUrl, groupColor } from "@/lib/ui";
+import { STATUSES, avatarUrl } from "@/lib/ui";
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -18,14 +17,9 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
         tasks: { orderBy: { updatedAt: "desc" }, include: { group: true } },
       },
     }),
-    prisma.group.findMany({ orderBy: { name: "asc" } }),
+    prisma.group.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { members: true } } } }),
   ]);
   if (!user) notFound();
-
-  async function changeGroup(formData: FormData) {
-    "use server";
-    await setUserGroup(id, String(formData.get("groupId") ?? "") || null);
-  }
 
   const teammates = user.group?.members.filter((m) => m.id !== user.id) ?? [];
 
@@ -40,16 +34,11 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
           <p className="text-sm text-neutral-500">{user.email}{user.studentId && ` · รหัส ${user.studentId}`}</p>
           <div className="mt-2"><GroupChip group={user.group} /></div>
         </div>
-        <form action={changeGroup} className="flex gap-2">
-          <Select
-            name="groupId"
-            defaultValue={user.groupId ?? ""}
-            aria-label="กลุ่ม"
-            className="w-52"
-            options={[{ value: "", label: "ไม่มีกลุ่ม" }, ...groups.map((g) => ({ value: g.id, label: g.name, dot: groupColor(g.color).dot }))]}
-          />
-          <button className="btn-ghost">ย้ายกลุ่ม</button>
-        </form>
+        <MoveGroupButton
+          person={{ id: user.id, name: user.name, avatarKey: user.avatarKey }}
+          current={user.group ? { id: user.group.id, name: user.group.name, color: user.group.color } : null}
+          groups={groups.map((g) => ({ id: g.id, name: g.name, color: g.color, memberCount: g._count.members }))}
+        />
       </section>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_18rem]">

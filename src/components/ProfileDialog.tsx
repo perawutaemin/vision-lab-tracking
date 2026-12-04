@@ -37,7 +37,8 @@ export function ProfileDialog({ open, onClose, user }: Props) {
 
   async function upload(file: File) {
     if (!file.type.startsWith("image/")) return setError("กรุณาเลือกไฟล์รูปภาพ");
-    if (file.size > 20 * 1024 * 1024) return setError("รูปใหญ่เกิน 20 MB");
+    // No size cap here: the photo is shrunk to a 400x400 JPEG in the browser before upload,
+    // so even large camera photos end up well under the server's 5 MB limit.
     setError(null);
     setBusy("upload");
     try {
@@ -51,7 +52,7 @@ export function ProfileDialog({ open, onClose, user }: Props) {
       }
       router.refresh();
     } catch {
-      setError("อ่านรูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG");
+      setError("เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG (รูป HEIC จาก iPhone ให้แปลงเป็น JPG ก่อน)");
     } finally {
       setBusy(null);
       if (inputRef.current) inputRef.current.value = "";

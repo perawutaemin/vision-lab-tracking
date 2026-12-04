@@ -6,7 +6,7 @@ import { Avatar } from "@/components/Avatar";
 import { BackLink } from "@/components/BackLink";
 import { DeleteGroupButton } from "@/components/DeleteGroupButton";
 import { KanbanBoard } from "@/components/KanbanBoard";
-import { Select } from "@/components/Select";
+import { AddMemberControl } from "@/components/MoveGroupDialog";
 import { prisma } from "@/lib/db";
 import { getBoardData } from "@/lib/queries";
 import { avatarUrl, groupColor } from "@/lib/ui";
@@ -36,12 +36,6 @@ export default async function GroupPage({
   const done = board.tasks.length - openTasks;
   const pct = board.tasks.length ? Math.round((done / board.tasks.length) * 100) : 0;
   const color = groupColor(group.color);
-
-  async function addMember(formData: FormData) {
-    "use server";
-    const userId = String(formData.get("userId") ?? "");
-    if (userId) await setUserGroup(userId, id);
-  }
 
   const tabClass = (active: boolean) =>
     `relative flex h-11 items-center gap-2 px-1 text-sm transition ${
@@ -108,16 +102,15 @@ export default async function GroupPage({
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-medium">สมาชิกในกลุ่ม</h2>
             {available.length > 0 && (
-              <form action={addMember} className="flex gap-2">
-                <Select
-                  name="userId"
-                  required
-                  placeholder="เลือกคนที่จะเพิ่ม…"
-                  className="w-64"
-                  options={available.map((u) => ({ value: u.id, label: u.name, avatar: u.name, hint: u.group ? u.group.name : "ไม่มีกลุ่ม" }))}
-                />
-                <button className="btn">เพิ่ม</button>
-              </form>
+              <AddMemberControl
+                group={{ id: group.id, name: group.name, color: group.color }}
+                candidates={available.map((u) => ({
+                  id: u.id,
+                  name: u.name,
+                  avatarKey: u.avatarKey,
+                  group: u.group ? { id: u.group.id, name: u.group.name, color: u.group.color } : null,
+                }))}
+              />
             )}
           </div>
           <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
