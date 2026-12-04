@@ -11,7 +11,7 @@ export class Forbidden extends Error {
 }
 
 export const isMainAdmin = (u: Who) => u.role === "ADMIN";
-/** ผู้ดูแลหลัก and system-level หัวหน้าโปรเจ็ค can create groups (the creator becomes the group's หัวหน้าโปรเจ็ค). */
+/** ผู้ดูแลหลัก and ผู้ดูแลย่อย can create groups (the creator becomes the group's หัวหน้าโปรเจ็ค). */
 export const canCreateGroup = (u: Who) => u.role === "ADMIN" || u.role === "LEAD";
 
 export async function groupRoleOf(u: Who, groupId: string): Promise<GroupRole | null> {

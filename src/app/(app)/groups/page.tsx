@@ -47,7 +47,7 @@ export default async function GroupsPage() {
       {groups.length === 0 ? (
         <div className="card px-6 py-16 text-center text-sm text-neutral-500">
           ยังไม่ได้อยู่ในกลุ่มไหน
-          {canCreateGroup(me) ? " · สร้างกลุ่มใหม่ได้จากปุ่มด้านบน" : " · ให้หัวหน้าโปรเจ็คหรืออาจารย์เพิ่มเข้ากลุ่ม"}
+          {canCreateGroup(me) ? " · สร้างกลุ่มใหม่ได้จากปุ่มด้านบน" : " · ให้หัวหน้าโปรเจ็คหรือผู้ดูแลหลักเพิ่มเข้ากลุ่ม"}
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">

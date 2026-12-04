@@ -25,7 +25,7 @@ export async function logout() {
 
 // ---------- Groups ----------
 
-/** ผู้ดูแลหลัก or a หัวหน้าโปรเจ็ค can create groups; a หัวหน้าโปรเจ็ค becomes the new group's หัวหน้า. */
+/** ผู้ดูแลหลัก or a ผู้ดูแลย่อย can create groups; a ผู้ดูแลย่อย becomes the new group's หัวหน้าโปรเจ็ค. */
 export async function createGroup(formData: FormData): Promise<ActionResult> {
   const me = await requireUser();
   if (!canCreateGroup(me)) return { ok: false, error: "บัญชีนี้สร้างกลุ่มไม่ได้" };
@@ -169,7 +169,7 @@ export async function setPassword(userId: string, password: string): Promise<Act
   return { ok: true, id: userId };
 }
 
-/** System role: ผู้ดูแลหลัก (all groups) · หัวหน้าโปรเจ็ค (can create groups) · นิสิต. */
+/** System role: ผู้ดูแลหลัก (all groups) · ผู้ดูแลย่อย (can create groups) · นิสิต. */
 export async function setUserRole(userId: string, next: UserRoleKey): Promise<ActionResult> {
   const me = await requireAdmin();
   const user = await prisma.user.findUnique({ where: { id: userId } });

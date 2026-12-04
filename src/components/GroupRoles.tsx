@@ -10,6 +10,7 @@ import { Select } from "./Select";
 
 const BADGES: Record<BadgeRole, { label: string; icon: typeof Crown; cls: string }> = {
   main: { label: "ผู้ดูแลหลัก", icon: Crown, cls: "bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300" },
+  sub: { label: "ผู้ดูแลย่อย", icon: ShieldCheck, cls: "bg-teal-50 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300" },
   lead: { label: "หัวหน้าโปรเจ็ค", icon: Star, cls: "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300" },
   deputy: { label: "รองหัวหน้า", icon: ShieldCheck, cls: "bg-brand-blue/10 text-brand-blue dark:text-blue-300" },
   member: { label: "สมาชิก", icon: User, cls: "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300" },

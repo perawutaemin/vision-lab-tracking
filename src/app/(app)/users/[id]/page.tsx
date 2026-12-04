@@ -8,7 +8,7 @@ import { JoinGroupControl, RemoveFromGroupButton } from "@/components/Membership
 import { RoleSelect } from "@/components/RoleSelect";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { STATUSES, avatarUrl, groupColor, userRole, type GroupRoleKey } from "@/lib/ui";
+import { STATUSES, avatarUrl, groupColor, systemBadge, userRole, type GroupRoleKey } from "@/lib/ui";
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -62,7 +62,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             {user.studentId && ` · รหัส ${user.studentId}`}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <RoleBadge role={role} />
+            <RoleBadge role={systemBadge(role)} />
             <span className="text-xs text-neutral-500">{role === "main" ? "อยู่ทุกกลุ่มอัตโนมัติ" : `อยู่ ${user.memberships.length} กลุ่ม`}</span>
             {!user.passwordHash && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">ยังไม่มีรหัสผ่าน · เข้าระบบไม่ได้</span>}
           </div>

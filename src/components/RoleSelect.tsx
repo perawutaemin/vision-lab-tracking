@@ -7,7 +7,7 @@ import { setUserRole } from "@/app/actions";
 import { USER_ROLES, type UserRoleKey } from "@/lib/ui";
 import { Select } from "./Select";
 
-const ROLE_DOT: Record<UserRoleKey, string> = { student: "bg-neutral-400", lead: "bg-violet-500", main: "bg-amber-500" };
+const ROLE_DOT: Record<UserRoleKey, string> = { student: "bg-neutral-400", lead: "bg-teal-500", main: "bg-amber-500" };
 
 type Props = {
   user: { id: string; name: string };
@@ -18,7 +18,7 @@ type Props = {
   showSelfHint?: boolean;
 };
 
-/** System role straight from a dropdown: นิสิต · หัวหน้าโปรเจ็ค (can create groups) · ผู้ดูแลหลัก. Applies immediately. */
+/** System role straight from a dropdown: นิสิต · ผู้ดูแลย่อย (can create groups) · ผู้ดูแลหลัก. Applies immediately. */
 export function RoleSelect({ user, current, isSelf, className = "w-40", showSelfHint = false }: Props) {
   const router = useRouter();
   const [value, setValue] = useState<UserRoleKey>(current);
