@@ -7,6 +7,11 @@ import { prisma } from "@/lib/db";
 import { avatarUrl, groupColor } from "@/lib/ui";
 
 export default async function GroupsPage() {
+  const candidates = await prisma.user.findMany({
+    where: { role: "MEMBER" },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, avatarKey: true, studentId: true, group: { select: { name: true } } },
+  });
   const groups = await prisma.group.findMany({
     orderBy: { name: "asc" },
     include: { members: { select: { id: true, name: true, avatarKey: true, isGroupAdmin: true }, orderBy: [{ isGroupAdmin: "desc" }, { name: "asc" }] }, _count: { select: { tasks: true } } },
@@ -14,7 +19,7 @@ export default async function GroupsPage() {
 
   return (
     <>
-      <PageHeader title="กลุ่มวิจัย" subtitle={`${groups.length} กลุ่ม · เลือกกลุ่มเพื่อดูกระดานงานและสมาชิก`} action={<CreateGroupButton />} />
+      <PageHeader title="กลุ่มวิจัย" subtitle={`${groups.length} กลุ่ม · เลือกกลุ่มเพื่อดูกระดานงานและสมาชิก`} action={<CreateGroupButton candidates={candidates.map((c) => ({ id: c.id, name: c.name, avatarKey: c.avatarKey, studentId: c.studentId, groupName: c.group?.name ?? null }))} />} />
 
 
       <div className="grid gap-3 md:grid-cols-2">

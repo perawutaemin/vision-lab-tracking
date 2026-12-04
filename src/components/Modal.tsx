@@ -13,9 +13,10 @@ type Props = {
   children: React.ReactNode;
   /** Prevent closing (e.g. while saving). */
   locked?: boolean;
+  wide?: boolean;
 };
 
-export function Modal({ open, onClose, title, description, icon, children, locked }: Props) {
+export function Modal({ open, onClose, title, description, icon, children, locked, wide }: Props) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -42,7 +43,7 @@ export function Modal({ open, onClose, title, description, icon, children, locke
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="card max-h-[92dvh] w-full max-w-md overflow-y-auto p-6 shadow-2xl animate-in"
+        className={`card max-h-[92dvh] w-full overflow-y-auto p-6 shadow-2xl animate-in ${wide ? "max-w-lg" : "max-w-md"}`}
       >
         <div className="mb-5 flex items-start gap-3">
           {icon && (

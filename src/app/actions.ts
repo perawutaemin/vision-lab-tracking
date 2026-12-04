@@ -27,10 +27,19 @@ export async function createGroup(formData: FormData): Promise<ActionResult> {
   const name = str(formData.get("name"));
   if (!name) return { ok: false, error: "กรุณาใส่ชื่อกลุ่ม" };
   const color = str(formData.get("color"));
+  const memberIds = [...new Set(formData.getAll("memberIds").filter((v): v is string => typeof v === "string" && v.length > 0))];
   const group = await prisma.group.create({
     data: { name, description: optional(formData.get("description")), color: color in GROUP_COLORS ? color : "blue" },
   });
-  await logActivity(me.id, "group.created", `สร้างกลุ่ม ${q(name)}`, groupHref(group.id));
+  let added = 0;
+  if (memberIds.length > 0) {
+    // Only students/sub-admins can belong to a group; joining a new group ends any old sub-admin role.
+    ({ count: added } = await prisma.user.updateMany({
+      where: { id: { in: memberIds }, role: "MEMBER" },
+      data: { groupId: group.id, isGroupAdmin: false },
+    }));
+  }
+  await logActivity(me.id, "group.created", `สร้างกลุ่ม ${q(name)}${added ? ` พร้อมสมาชิก ${added} คน` : ""}`, groupHref(group.id));
   revalidatePath("/", "layout");
   return { ok: true, id: group.id };
 }

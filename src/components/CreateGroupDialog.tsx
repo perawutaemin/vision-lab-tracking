@@ -2,25 +2,29 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, UsersRound } from "lucide-react";
+import { AlertCircle, Check, UsersRound } from "lucide-react";
 import { createGroup } from "@/app/actions";
 import { GROUP_COLORS } from "@/lib/ui";
+import { MemberPicker, type Candidate } from "./MemberPicker";
 import { Field, Modal } from "./Modal";
 
-export function CreateGroupDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CreateGroupDialog({ open, onClose, candidates = [] }: { open: boolean; onClose: () => void; candidates?: Candidate[] }) {
   const router = useRouter();
   const [color, setColor] = useState("blue");
   const [error, setError] = useState<string | null>(null);
+  const [members, setMembers] = useState<string[]>([]);
+  const moving = candidates.filter((c) => members.includes(c.id) && c.groupName);
   const [pending, startTransition] = useTransition();
 
   function close() {
     setError(null);
     setColor("blue");
+    setMembers([]);
     onClose();
   }
 
   return (
-    <Modal open={open} onClose={close} locked={pending} title="สร้างกลุ่มใหม่" description="แต่ละกลุ่มจะมีกระดานงานและรายชื่อสมาชิกของตัวเอง" icon={<UsersRound size={20} />}>
+    <Modal wide open={open} onClose={close} locked={pending} title="สร้างกลุ่มใหม่" description="แต่ละกลุ่มจะมีกระดานงานและรายชื่อสมาชิกของตัวเอง" icon={<UsersRound size={20} />}>
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -28,6 +32,7 @@ export function CreateGroupDialog({ open, onClose }: { open: boolean; onClose: (
           const formData = new FormData(e.currentTarget);
           startTransition(async () => {
             formData.set("color", color);
+            members.forEach((id) => formData.append("memberIds", id));
             const res = await createGroup(formData);
             if (!res.ok) return setError(res.error);
             close();
@@ -62,11 +67,32 @@ export function CreateGroupDialog({ open, onClose }: { open: boolean; onClose: (
           </div>
         </Field>
 
+        {candidates.length > 0 && (
+          <div>
+            <span className="mb-1.5 flex items-baseline justify-between text-sm font-medium">
+              สมาชิก
+              <span className="text-xs font-normal text-neutral-400">{members.length > 0 ? `เลือกแล้ว ${members.length} คน` : "ไม่บังคับ · เพิ่มทีหลังได้"}</span>
+            </span>
+            <MemberPicker candidates={candidates} selected={members} onChange={setMembers} />
+            {moving.length > 0 && (
+              <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
+                <AlertCircle size={14} className="mt-px shrink-0" />
+                <span>
+                  {moving.map((c) => `${c.name} (${c.groupName})`).join(", ")} อยู่กลุ่มอื่นอยู่แล้ว จะถูกย้ายมากลุ่มนี้
+                  {moving.length > 0 && " และสิทธิ์ผู้ดูแลย่อยของกลุ่มเดิม (ถ้ามี) จะหายไป"}
+                </span>
+              </p>
+            )}
+          </div>
+        )}
+
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
 
         <div className="flex justify-end gap-2 pt-2">
           <button type="button" onClick={close} disabled={pending} className="btn-ghost">ยกเลิก</button>
-          <button disabled={pending} className="btn">{pending ? "กำลังสร้าง…" : "สร้างกลุ่ม"}</button>
+          <button disabled={pending} className="btn">
+            {pending ? "กำลังสร้าง…" : members.length > 0 ? `สร้างกลุ่ม · ${members.length} คน` : "สร้างกลุ่ม"}
+          </button>
         </div>
       </form>
     </Modal>
@@ -74,14 +100,14 @@ export function CreateGroupDialog({ open, onClose }: { open: boolean; onClose: (
 }
 
 /** Button + dialog, for server-rendered pages. */
-export function CreateGroupButton() {
+export function CreateGroupButton({ candidates }: { candidates: Candidate[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button onClick={() => setOpen(true)} className="btn">
         <span className="text-base leading-none">＋</span> สร้างกลุ่มใหม่
       </button>
-      <CreateGroupDialog open={open} onClose={() => setOpen(false)} />
+      <CreateGroupDialog open={open} onClose={() => setOpen(false)} candidates={candidates} />
     </>
   );
 }
