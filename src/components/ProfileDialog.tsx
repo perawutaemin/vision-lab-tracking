@@ -1,27 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Loader2, Trash2, UserRound } from "lucide-react";
 import { Avatar } from "./Avatar";
+import { AvatarCropper } from "./AvatarCropper";
 import { Modal } from "./Modal";
-
-const OUTPUT_SIZE = 400;
-
-/** Center-crop to a square and re-encode as JPEG, so uploads are small and always a safe image type. */
-async function toSquareJpeg(file: File): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = OUTPUT_SIZE;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("no canvas");
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
-  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, OUTPUT_SIZE, OUTPUT_SIZE);
-  bitmap.close();
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encode failed"))), "image/jpeg", 0.9));
-}
 
 type Props = {
   open: boolean;
@@ -34,28 +18,38 @@ export function ProfileDialog({ open, onClose, user }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null); // object URL being cropped
 
-  async function upload(file: File) {
+  useEffect(() => () => {
+    if (picked) URL.revokeObjectURL(picked);
+  }, [picked]);
+
+  function pick(file: File) {
+    if (inputRef.current) inputRef.current.value = "";
     if (!file.type.startsWith("image/")) return setError("กรุณาเลือกไฟล์รูปภาพ");
-    // No size cap here: the photo is shrunk to a 400x400 JPEG in the browser before upload,
-    // so even large camera photos end up well under the server's 5 MB limit.
+    setError(null);
+    // No size cap: the cropper exports a 400x400 JPEG, so large camera photos are fine.
+    setPicked(URL.createObjectURL(file));
+  }
+
+  async function upload(jpeg: Blob) {
     setError(null);
     setBusy("upload");
     try {
       const body = new FormData();
-      body.append("avatar", await toSquareJpeg(file), "avatar.jpg");
+      body.append("avatar", jpeg, "avatar.jpg");
       const res = await fetch("/api/profile/avatar", { method: "POST", body });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         setError(data?.error ?? "อัปโหลดไม่สำเร็จ");
         return;
       }
+      setPicked(null);
       router.refresh();
     } catch {
-      setError("เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG (รูป HEIC จาก iPhone ให้แปลงเป็น JPG ก่อน)");
+      setError("อัปโหลดไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองใหม่");
     } finally {
       setBusy(null);
-      if (inputRef.current) inputRef.current.value = "";
     }
   }
 
@@ -71,7 +65,33 @@ export function ProfileDialog({ open, onClose, user }: Props) {
   }
 
   return (
-    <Modal open={open} onClose={onClose} locked={!!busy} title="โปรไฟล์" description="เปลี่ยนรูปโปรไฟล์ของคุณ" icon={<UserRound size={20} />}>
+    <Modal
+      open={open}
+      onClose={() => {
+        setPicked(null);
+        setError(null);
+        onClose();
+      }}
+      locked={!!busy}
+      title={picked ? "ปรับรูปโปรไฟล์" : "โปรไฟล์"}
+      description={picked ? "ลากเพื่อเลื่อนรูป ซูมด้วยแถบเลื่อน ล้อเมาส์ หรือนิ้ว" : "เปลี่ยนรูปโปรไฟล์ของคุณ"}
+      icon={<UserRound size={20} />}
+    >
+      {picked ? (
+        <>
+          <AvatarCropper
+            src={picked}
+            busy={busy === "upload"}
+            onCancel={() => setPicked(null)}
+            onConfirm={upload}
+            onError={() => {
+              setPicked(null);
+              setError("เปิดรูปนี้ไม่ได้ ลองใช้ไฟล์ JPG หรือ PNG (รูป HEIC จาก iPhone ให้แปลงเป็น JPG ก่อน)");
+            }}
+          />
+          {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
+        </>
+      ) : (
       <div className="flex flex-col items-center text-center">
         <button
           type="button"
@@ -98,7 +118,7 @@ export function ProfileDialog({ open, onClose, user }: Props) {
           type="file"
           accept="image/png,image/jpeg,image/webp,image/gif,image/heic,image/heif"
           hidden
-          onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
+          onChange={(e) => e.target.files?.[0] && pick(e.target.files[0])}
         />
 
         {error && <p className="mt-4 w-full rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
@@ -120,8 +140,9 @@ export function ProfileDialog({ open, onClose, user }: Props) {
             </button>
           )}
         </div>
-        <p className="mt-3 text-xs text-neutral-400">รูปจะถูกครอปเป็นสี่เหลี่ยมจัตุรัสโดยอัตโนมัติ</p>
+        <p className="mt-3 text-xs text-neutral-400">เลือกรูปแล้วเลื่อนและซูมให้พอดีวงกลมได้</p>
       </div>
+      )}
     </Modal>
   );
 }
