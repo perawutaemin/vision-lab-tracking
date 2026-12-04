@@ -14,6 +14,10 @@ import { getBoardData } from "@/lib/queries";
 import { GROUP_ROLE_LABEL, avatarUrl, groupBadge, groupColor, type GroupRoleKey } from "@/lib/ui";
 
 const ROLE_ORDER: Record<string, number> = { LEAD: 0, DEPUTY: 1, MEMBER: 2 };
+// Member rows: name grows, then a fixed role column and a fixed action column (stacks on phones).
+const ROW = "flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap";
+const ROLE_COL = "flex h-9 flex-1 items-center sm:w-44 sm:flex-none sm:shrink-0";
+const ACTION_COL = "flex h-9 items-center justify-end sm:w-24 sm:shrink-0";
 
 export default async function GroupPage({
   params,
@@ -164,25 +168,35 @@ export default async function GroupPage({
             )}
           </div>
           <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+            {/* Fixed-width columns (role, remove) so controls line up on every row. */}
             {mainAdmins.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                <Avatar name={a.name} src={avatarUrl(a.avatarKey)} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{a.name}</p>
-                  <p className="truncate text-xs text-neutral-500">อยู่ทุกกลุ่มอัตโนมัติ</p>
+              <li key={a.id} className={ROW}>
+                <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-auto sm:flex-1">
+                  <Avatar name={a.name} src={avatarUrl(a.avatarKey)} />
+                  <div className="min-w-0">
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                      <span className="truncate">{a.name}</span>
+                      {a.id === me.id && <span className="text-xs font-normal text-neutral-400">(คุณ)</span>}
+                      <RoleBadge role="main" />
+                    </p>
+                    <p className="truncate text-xs text-neutral-500">อยู่ทุกกลุ่มอัตโนมัติ</p>
+                  </div>
                 </div>
-                <RoleBadge role="main" />
-                <GroupRoleSelect
-                  userId={a.id}
-                  groupId={group.id}
-                  current={a.id === group.createdById ? "LEAD" : (adminGroupRole.get(a.id) ?? "MEMBER")}
-                  canEdit={manageGroup}
-                />
+                <div className={ROLE_COL}>
+                  <GroupRoleSelect
+                    userId={a.id}
+                    groupId={group.id}
+                    current={a.id === group.createdById ? "LEAD" : (adminGroupRole.get(a.id) ?? "MEMBER")}
+                    canEdit={manageGroup}
+                    className="w-full"
+                  />
+                </div>
+                <div className={ACTION_COL} />
               </li>
             ))}
             {members.map((m) => (
-              <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                <div className="flex min-w-0 flex-1 items-center gap-3">
+              <li key={m.id} className={ROW}>
+                <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-auto sm:flex-1">
                   <Avatar name={m.name} src={avatarUrl(m.avatarKey)} />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">
@@ -196,20 +210,25 @@ export default async function GroupPage({
                     </p>
                   </div>
                 </div>
-                <GroupRoleSelect
-                  userId={m.id}
-                  groupId={group.id}
-                  current={m.groupRole}
-                  canEdit={manageGroup && !(myRole === "LEAD" && m.id === me.id)}
-                />
-                {canRemove(m) && (
-                  <RemoveFromGroupButton
-                    person={{ id: m.id, name: m.name, avatarKey: m.avatarKey }}
-                    group={{ id: group.id, name: group.name, color: group.color }}
-                    isAdmin={m.groupRole !== "MEMBER"}
-                    otherGroups={m.otherGroups}
+                <div className={ROLE_COL}>
+                  <GroupRoleSelect
+                    userId={m.id}
+                    groupId={group.id}
+                    current={m.groupRole}
+                    canEdit={manageGroup && !(myRole === "LEAD" && m.id === me.id)}
+                    className="w-full"
                   />
-                )}
+                </div>
+                <div className={ACTION_COL}>
+                  {canRemove(m) && (
+                    <RemoveFromGroupButton
+                      person={{ id: m.id, name: m.name, avatarKey: m.avatarKey }}
+                      group={{ id: group.id, name: group.name, color: group.color }}
+                      isAdmin={m.groupRole !== "MEMBER"}
+                      otherGroups={m.otherGroups}
+                    />
+                  )}
+                </div>
               </li>
             ))}
             {members.length === 0 && <li className="py-8 text-center text-sm text-neutral-400">ยังไม่มีสมาชิก</li>}

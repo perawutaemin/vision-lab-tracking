@@ -6,19 +6,19 @@ import { PageHeader } from "@/components/PageHeader";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { canCreateGroup, isMainAdmin, visibleGroupsWhere } from "@/lib/permissions";
-import { avatarUrl, groupBadge, groupColor } from "@/lib/ui";
+import { avatarUrl, groupBadge, groupColor, type BadgeRole } from "@/lib/ui";
 
 const ROLE_ORDER: Record<string, number> = { LEAD: 0, DEPUTY: 1, MEMBER: 2 };
 
 export default async function GroupsPage() {
   const me = await requireUser();
-  const [groups, candidates] = await Promise.all([
+  const [groups, candidates, mainAdmins] = await Promise.all([
     prisma.group.findMany({
       where: await visibleGroupsWhere(me),
       orderBy: { name: "asc" },
       include: {
         createdBy: { select: { id: true, name: true, avatarKey: true } },
-        memberships: { include: { user: { select: { id: true, name: true, avatarKey: true } } } },
+        memberships: { include: { user: { select: { id: true, name: true, avatarKey: true, role: true } } } },
         _count: { select: { tasks: true } },
       },
     }),
@@ -29,6 +29,8 @@ export default async function GroupsPage() {
           select: { id: true, name: true, avatarKey: true, studentId: true, memberships: { select: { group: { select: { name: true } } } } },
         })
       : Promise.resolve([]),
+    // ผู้ดูแลหลัก are in every group, so every card shows them.
+    prisma.user.findMany({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, avatarKey: true } }),
   ]);
 
   return (
@@ -53,9 +55,17 @@ export default async function GroupsPage() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {groups.map((g) => {
-            const members = [...g.memberships].sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.user.name.localeCompare(b.user.name, "th"));
-            // A ผู้ดูแลหลัก who created the group is its หัวหน้าโปรเจ็ค but isn't stored as a member.
-            if (g.createdBy && !members.some((m) => m.user.id === g.createdBy!.id)) members.unshift({ user: g.createdBy, role: "LEAD" } as (typeof members)[number]);
+            // ผู้ดูแลหลัก first (badge = their role in this group, if any), then everyone else by role.
+            const adminRole = new Map(g.memberships.filter((m) => m.user.role === "ADMIN").map((m) => [m.userId, m.role]));
+            const admins = mainAdmins.map((a) => ({
+              user: a,
+              badge: (a.id === g.createdById ? "lead" : adminRole.get(a.id) === "DEPUTY" ? "deputy" : "main") as BadgeRole,
+            }));
+            const others = g.memberships
+              .filter((m) => m.user.role !== "ADMIN")
+              .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.user.name.localeCompare(b.user.name, "th"))
+              .map((m) => ({ user: m.user, badge: m.role === "MEMBER" ? null : groupBadge(m.role) }));
+            const members = [...admins, ...others];
             return (
               <Link key={g.id} href={`/groups/${g.id}`} className="card p-5 transition hover:border-neutral-300 dark:hover:border-neutral-700">
                 <div className="flex items-start justify-between gap-3">
@@ -69,11 +79,11 @@ export default async function GroupsPage() {
                   <span className="shrink-0 text-xs text-neutral-500">{g._count.tasks} งาน</span>
                 </div>
                 <ul className="mt-4 space-y-2">
-                  {members.slice(0, 6).map(({ user: m, role }) => (
+                  {members.slice(0, 6).map(({ user: m, badge }) => (
                     <li key={m.id} className="flex items-center gap-2 text-sm">
                       <Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />
                       <span className="truncate">{m.name}</span>
-                      {role !== "MEMBER" && <RoleBadge role={groupBadge(role)} />}
+                      {badge && <RoleBadge role={badge} />}
                     </li>
                   ))}
                   {members.length > 6 && <li className="text-xs text-neutral-500">และอีก {members.length - 6} คน</li>}
