@@ -1,8 +1,8 @@
+import { UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { AddUserButton } from "@/components/AddUserButton";
 import { Avatar } from "@/components/Avatar";
-import { GroupChip } from "@/components/GroupChip";
 import { PageHeader } from "@/components/PageHeader";
 import { Select } from "@/components/Select";
 import { avatarUrl, groupColor, userRole } from "@/lib/ui";
@@ -37,7 +37,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
       <div className="mb-4 flex flex-wrap gap-2">
         <form className="flex flex-1 flex-wrap gap-2">
-          <input name="q" defaultValue={q} placeholder="ค้นหาชื่อ อีเมล หรือรหัสนิสิต…" className="input h-10 min-w-48 flex-1 rounded-full px-4" />
+          <input name="q" defaultValue={q} placeholder="ค้นหาชื่อ Username หรือรหัสนิสิต…" className="input h-10 min-w-48 flex-1 rounded-full px-4" />
           <Select
             name="group"
             defaultValue={group}
@@ -67,14 +67,13 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               </div>
             </Link>
             <span className="hidden text-xs text-neutral-500 sm:block">{u._count.tasks} งาน</span>
-            <span className="hidden max-w-[40%] flex-wrap justify-end gap-1 sm:flex">
-              {u.role === "ADMIN" ? (
-                <span className="text-xs text-neutral-400">ทุกกลุ่ม</span>
-              ) : u.memberships.length ? (
-                u.memberships.map((m) => <GroupChip key={m.groupId} group={m.group} />)
-              ) : (
-                <GroupChip group={null} />
-              )}
+            {/* Just a count: someone can be in many groups, and chips would overflow the row. */}
+            <span
+              className="hidden shrink-0 items-center gap-1 text-xs text-neutral-500 sm:inline-flex"
+              title={u.memberships.map((m) => m.group.name).join(", ") || undefined}
+            >
+              <UsersRound size={13} className="text-neutral-400" />
+              {u.role === "ADMIN" ? "ทุกกลุ่ม" : u.memberships.length ? `${u.memberships.length} กลุ่ม` : "ยังไม่มีกลุ่ม"}
             </span>
             <RoleSelect
               user={{ id: u.id, name: u.name, username: u.username, groups: u.memberships.map((m) => ({ ...m.group, isAdmin: m.isAdmin })) }}
