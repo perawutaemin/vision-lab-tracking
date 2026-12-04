@@ -11,7 +11,6 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
-  Plus,
   Users,
   UsersRound,
   X,
@@ -20,7 +19,6 @@ import {
 import { logout } from "@/app/actions";
 import { SIDEBAR_COOKIE, groupColor } from "@/lib/ui";
 import { Avatar } from "./Avatar";
-import { CreateGroupDialog } from "./CreateGroupDialog";
 import { Logo } from "./Logo";
 
 type Props = {
@@ -35,7 +33,6 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const [groupsOpen, setGroupsOpen] = useState(true);
-  const [creating, setCreating] = useState(false);
 
   useEffect(() => setMobileOpen(false), [pathname]);
   useEffect(() => {
@@ -82,26 +79,8 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
         </button>
       </div>
 
-      {/* Primary action */}
-      <div className={mini ? "px-3" : "px-3"}>
-        <button
-          type="button"
-          onClick={() => {
-            setMobileOpen(false);
-            setCreating(true);
-          }}
-          title={mini ? "สร้างกลุ่มใหม่" : undefined}
-          className={`group flex h-10 items-center gap-2 rounded-xl bg-brand-navy text-sm font-medium text-white shadow-sm transition hover:bg-brand-navy/90 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200 ${
-            mini ? "w-10 justify-center" : "w-full px-3"
-          }`}
-        >
-          <Plus size={18} className="shrink-0 transition group-hover:rotate-90" />
-          {!mini && <span>สร้างกลุ่มใหม่</span>}
-        </button>
-      </div>
-
       {/* Navigation */}
-      <nav className="mt-4 space-y-0.5 px-3" aria-label="เมนูหลัก">
+      <nav className="mt-2 space-y-0.5 px-3" aria-label="เมนูหลัก">
         {nav.map(({ href, label, icon: Icon, badge }) => {
           const active = isActive(href);
           return (
@@ -227,8 +206,6 @@ export function Sidebar({ admin, groups, counts, initialCollapsed }: Props) {
       >
         {content(false)}
       </aside>
-
-      <CreateGroupDialog open={creating} onClose={() => setCreating(false)} />
 
       {/* Desktop sidebar */}
       <aside
