@@ -45,7 +45,7 @@ type DragState = {
   beforeId: string | null;
 };
 
-export function KanbanBoard({ tasks: initial, members, groups, groupId }: Props) {
+export function KanbanBoard({ tasks: initial, groups, groupId }: Props) {
   const [tasks, setTasks] = useState(initial);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -199,7 +199,7 @@ export function KanbanBoard({ tasks: initial, members, groups, groupId }: Props)
                 {isOver && drag?.beforeId === null && indicator}
               </div>
 
-              <AddCard status={s.key} groupId={groupId} groups={groups} members={members} />
+              <AddCard status={s.key} groupId={groupId} groups={groups} />
             </section>
           );
         })}
@@ -215,7 +215,7 @@ export function KanbanBoard({ tasks: initial, members, groups, groupId }: Props)
       )}
 
       {editing && (
-        <TaskDialog key={editing.id} task={editing} members={members} groups={groups} lockGroup={!!groupId} onClose={() => setEditingId(null)} />
+        <TaskDialog key={editing.id} task={editing} groups={groups} lockGroup={!!groupId} onClose={() => setEditingId(null)} />
       )}
     </>
   );
@@ -242,7 +242,7 @@ function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean 
         </span>
       )}
       <p className="text-sm leading-snug">{t.title}</p>
-      {(t.assignee || t.dueDate || fileCount > 0) && (
+      {(t.createdBy || t.dueDate || fileCount > 0) && (
         <div className="mt-3 flex items-center justify-between gap-2">
           <span className="flex items-center gap-3 text-xs text-neutral-500">
             {t.dueDate && <span>📅 {new Date(t.dueDate).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</span>}
@@ -253,21 +253,22 @@ function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean 
               </span>
             )}
           </span>
-          {t.assignee && <Avatar name={t.assignee.name} size="sm" />}
+          {t.createdBy && (
+            <span title={`ผู้สร้าง: ${t.createdBy.name}`}>
+              <Avatar name={t.createdBy.name} size="sm" />
+            </span>
+          )}
         </div>
       )}
     </>
   );
 }
 
-function AddCard({ status, groupId, groups, members }: { status: StatusKey; groupId?: string; groups: Option[]; members: Option[] }) {
+function AddCard({ status, groupId, groups }: { status: StatusKey; groupId?: string; groups: Option[] }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [group, setGroup] = useState(groupId ?? "");
-  const [assignee, setAssignee] = useState("");
   const [pending, startTransition] = useTransition();
-
-  const eligible = members.filter((m) => !group || m.groupId === group);
 
   if (!open)
     return (
@@ -283,9 +284,8 @@ function AddCard({ status, groupId, groups, members }: { status: StatusKey; grou
         e.preventDefault();
         if (!title.trim()) return;
         startTransition(async () => {
-          await createTask({ title, status, groupId: group || null, assigneeId: assignee || null });
+          await createTask({ title, status, groupId: group || null, assigneeId: null });
           setTitle("");
-          setAssignee("");
           setOpen(false);
         });
       }}
@@ -294,12 +294,11 @@ function AddCard({ status, groupId, groups, members }: { status: StatusKey; grou
       {!groupId && (
         <Select
           value={group}
-          onChange={(v) => { setGroup(v); setAssignee(""); }}
+          onChange={setGroup}
           placeholder="เลือกกลุ่ม"
           options={groupOptions(groups)}
         />
       )}
-      <Select value={assignee} onChange={setAssignee} placeholder="ผู้รับผิดชอบ" options={memberOptions(eligible)} />
       <div className="flex gap-2">
         <button disabled={pending} className="btn py-1.5">เพิ่ม</button>
         <button type="button" onClick={() => setOpen(false)} className="rounded-full px-3 text-sm text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800">
@@ -310,11 +309,10 @@ function AddCard({ status, groupId, groups, members }: { status: StatusKey; grou
   );
 }
 
-function TaskDialog({ task, members, groups, lockGroup, onClose }: { task: BoardTask; members: Option[]; groups: Option[]; lockGroup: boolean; onClose: () => void }) {
+function TaskDialog({ task, groups, lockGroup, onClose }: { task: BoardTask; groups: Option[]; lockGroup: boolean; onClose: () => void }) {
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
   const [group, setGroup] = useState(task.groupId ?? "");
-  const [assignee, setAssignee] = useState(task.assigneeId ?? "");
   const [due, setDue] = useState(task.dueDate ? task.dueDate.slice(0, 10) : "");
   const [pending, startTransition] = useTransition();
 
@@ -324,20 +322,13 @@ function TaskDialog({ task, members, groups, lockGroup, onClose }: { task: Board
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const eligible = members.filter((m) => !group || m.groupId === group || m.id === assignee);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={onClose}>
       <div className="card max-h-[92dvh] w-full max-w-2xl overflow-y-auto p-5 shadow-xl sm:p-6" onClick={(e) => e.stopPropagation()}>
         <input value={title} onChange={(e) => setTitle(e.target.value)} className="w-full bg-transparent text-lg font-semibold outline-none" />
-        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-neutral-500">
-          {task.createdBy && (
-            <>
-              <Avatar name={task.createdBy.name} size="sm" />
-              เพิ่มโดย <span className="font-medium text-neutral-700 dark:text-neutral-300">{task.createdBy.name}</span> ·
-            </>
-          )}
-          {new Date(task.createdAt).toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+        <p className="mt-1 text-xs text-neutral-500">
+          สร้างเมื่อ {new Date(task.createdAt).toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
         </p>
         <textarea
           value={description}
@@ -351,10 +342,19 @@ function TaskDialog({ task, members, groups, lockGroup, onClose }: { task: Board
             กลุ่ม
             <Select disabled={lockGroup} value={group} onChange={setGroup} className="mt-1" options={groupOptions(groups)} />
           </label>
-          <label className="text-xs text-neutral-500">
-            ผู้รับผิดชอบ
-            <Select value={assignee} onChange={setAssignee} className="mt-1" options={memberOptions(eligible)} />
-          </label>
+          <div className="text-xs text-neutral-500">
+            ผู้สร้างการ์ด
+            <div className="mt-1 flex h-9 items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-sm text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-200">
+              {task.createdBy ? (
+                <>
+                  <Avatar name={task.createdBy.name} size="sm" />
+                  <span className="truncate">{task.createdBy.name}</span>
+                </>
+              ) : (
+                <span className="text-neutral-400">ไม่ทราบ</span>
+              )}
+            </div>
+          </div>
           <label className="text-xs text-neutral-500">
             กำหนดส่ง
             <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="input mt-1" />
@@ -375,7 +375,7 @@ function TaskDialog({ task, members, groups, lockGroup, onClose }: { task: Board
               disabled={pending || !title.trim()}
               onClick={() =>
                 startTransition(async () => {
-                  await updateTask(task.id, { title, description, groupId: group || null, assigneeId: assignee || null, dueDate: due || null });
+                  await updateTask(task.id, { title, description, groupId: group || null, assigneeId: task.assigneeId, dueDate: due || null });
                   onClose();
                 })
               }
@@ -394,6 +394,3 @@ function groupOptions(groups: Option[]): SelectOption[] {
   return [{ value: "", label: "ไม่ระบุกลุ่ม" }, ...groups.map((g) => ({ value: g.id, label: g.name, dot: groupColor(g.color).dot }))];
 }
 
-function memberOptions(members: Option[]): SelectOption[] {
-  return [{ value: "", label: "ไม่ระบุผู้รับผิดชอบ" }, ...members.map((m) => ({ value: m.id, label: m.name, avatar: m.name }))];
-}
