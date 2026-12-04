@@ -6,11 +6,13 @@ import { GroupChip } from "@/components/GroupChip";
 import { PageHeader } from "@/components/PageHeader";
 import { Select } from "@/components/Select";
 import { avatarUrl, groupColor, userRole } from "@/lib/ui";
-import { RoleBadge } from "@/components/GroupRoles";
+import { RoleSelect } from "@/components/RoleSelect";
+import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; group?: string }> }) {
   const { q = "", group = "" } = await searchParams;
+  const me = await requireAdmin();
 
   const where: Prisma.UserWhereInput = {};
   if (q) where.OR = [{ name: { contains: q } }, { email: { contains: q } }, { studentId: { contains: q } }];
@@ -58,8 +60,13 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               </div>
             </Link>
             <span className="hidden text-xs text-neutral-500 sm:block">{u._count.tasks} งาน</span>
-            <RoleBadge role={userRole(u)} />
-            {u.role !== "ADMIN" && <GroupChip group={u.group} />}
+            <span className="hidden sm:block">{u.role !== "ADMIN" ? <GroupChip group={u.group} /> : <span className="text-xs text-neutral-400">ทุกกลุ่ม</span>}</span>
+            <RoleSelect
+              user={{ id: u.id, name: u.name, email: u.email, groupName: u.group?.name ?? null }}
+              current={userRole(u)}
+              isSelf={u.id === me.id}
+              className="w-36 shrink-0"
+            />
           </div>
         ))}
         {users.length === 0 && <p className="px-4 py-10 text-center text-sm text-neutral-400">ไม่พบผู้ใช้</p>}

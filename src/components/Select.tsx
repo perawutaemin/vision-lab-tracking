@@ -14,6 +14,8 @@ export type SelectOption = {
   avatar?: string;
   /** Muted text on the right of the option. */
   hint?: string;
+  /** Shown but not selectable. */
+  disabled?: boolean;
 };
 
 type Props = {
@@ -115,6 +117,7 @@ export function Select({
   }, [active, open]);
 
   function choose(option: SelectOption) {
+    if (option.disabled) return;
     if (controlled === undefined) setInternal(option.value);
     onChange?.(option.value);
     setOpen(false);
@@ -230,9 +233,10 @@ export function Select({
                   onMouseEnter={() => setActive(i)}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => choose(o)}
-                  className={`flex cursor-pointer select-none items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm transition-colors ${
-                    i === active ? "bg-neutral-100 dark:bg-neutral-800" : ""
-                  } ${isSelected ? "font-medium" : ""} ${o.value === "" ? "text-neutral-500" : ""}`}
+                  aria-disabled={o.disabled || undefined}
+                  className={`flex select-none items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm transition-colors ${
+                    o.disabled ? "cursor-not-allowed opacity-45" : "cursor-pointer"
+                  } ${i === active && !o.disabled ? "bg-neutral-100 dark:bg-neutral-800" : ""} ${isSelected ? "font-medium" : ""} ${o.value === "" ? "text-neutral-500" : ""}`}
                 >
                   <OptionIcon option={o} />
                   <span className="flex-1 truncate">{o.label}</span>

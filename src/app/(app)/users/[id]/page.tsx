@@ -5,7 +5,7 @@ import { BackLink } from "@/components/BackLink";
 import { GroupChip } from "@/components/GroupChip";
 import { RoleBadge } from "@/components/GroupRoles";
 import { MoveGroupButton } from "@/components/MoveGroupDialog";
-import { ChangeRoleButton } from "@/components/ChangeRoleButton";
+import { RoleSelect } from "@/components/RoleSelect";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { STATUSES, avatarUrl, userRole } from "@/lib/ui";
@@ -42,12 +42,17 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
             {role === "main" ? <span className="text-xs text-neutral-500">ดูแลทุกกลุ่ม</span> : <GroupChip group={user.group} />}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <ChangeRoleButton
-            user={{ id: user.id, name: user.name, email: user.email, avatarKey: user.avatarKey, groupName: user.group?.name ?? null }}
-            current={role}
-            isSelf={user.id === me.id}
-          />
+        <div className="flex flex-wrap items-end gap-2">
+          <div>
+            <p className="mb-1 text-xs text-neutral-500">บทบาท</p>
+            <RoleSelect
+              user={{ id: user.id, name: user.name, email: user.email, groupName: user.group?.name ?? null }}
+              current={role}
+              isSelf={user.id === me.id}
+              showSelfHint
+              className="w-44"
+            />
+          </div>
           {role !== "main" && (
             <MoveGroupButton
               person={{ id: user.id, name: user.name, avatarKey: user.avatarKey }}
