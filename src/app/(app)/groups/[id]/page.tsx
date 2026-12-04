@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { setUserGroup } from "@/app/actions";
 import { DeleteGroupButton } from "@/components/DeleteGroupButton";
 import { Avatar } from "@/components/Avatar";
+import { BackLink } from "@/components/BackLink";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { Select } from "@/components/Select";
 import { prisma } from "@/lib/db";
@@ -32,8 +33,8 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
     <>
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href="/groups" className="text-sm text-neutral-500 hover:underline">← กลุ่มทั้งหมด</Link>
-          <div className="mt-2 flex items-center gap-2">
+          <BackLink href="/groups" label="กลุ่มทั้งหมด" />
+          <div className="mt-4 flex items-center gap-2">
             <span className={`h-3 w-3 rounded-full ${groupColor(group.color).dot}`} />
             <h1 className="text-2xl font-semibold tracking-tight">{group.name}</h1>
           </div>

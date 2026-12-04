@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { setUserGroup } from "@/app/actions";
 import { Avatar } from "@/components/Avatar";
+import { BackLink } from "@/components/BackLink";
 import { GroupChip } from "@/components/GroupChip";
 import { Select } from "@/components/Select";
 import { prisma } from "@/lib/db";
@@ -30,9 +31,9 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
 
   return (
     <>
-      <Link href="/users" className="text-sm text-neutral-500 hover:underline">← ผู้ใช้ทั้งหมด</Link>
+      <BackLink href="/users" label="ผู้ใช้ทั้งหมด" />
 
-      <section className="card mt-3 flex flex-wrap items-center gap-4 p-6">
+      <section className="card mt-4 flex flex-wrap items-center gap-4 p-6">
         <Avatar name={user.name} size="lg" />
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold">{user.name}</h1>
