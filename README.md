@@ -24,7 +24,7 @@ npm run setup               # สร้างฐานข้อมูล + บ�
 npm run dev                 # http://localhost:3000
 ```
 
-บัญชี Admin มาจาก `ADMIN_EMAIL` / `ADMIN_PASSWORD` ใน `.env` — **เปลี่ยนรหัสผ่านก่อนใช้งานจริง**
+เข้าสู่ระบบด้วย `admin` / `admin` (ตั้งใน `ADMIN_USERNAME` / `ADMIN_PASSWORD` ของ `.env` แล้วรัน `npm run db:seed` เพื่ออัปเดต) — **เปลี่ยนรหัสผ่านก่อนเปิดให้คนอื่นเข้าถึง**
 
 | คำสั่ง | ใช้ทำอะไร |
 |---|---|

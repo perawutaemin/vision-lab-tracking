@@ -13,16 +13,17 @@ export default function LoginPage() {
         <div className="mb-8 flex flex-col items-center text-center">
           <h1 className="sr-only">Vision Lab Tracking</h1>
           <Logo className="mb-6 h-16 w-auto" priority />
-          <p className="text-sm text-neutral-500">Lab Tracking · เข้าสู่ระบบสำหรับอาจารย์</p>
+          <p className="text-sm text-neutral-500">เข้าสู่ระบบ</p>
         </div>
 
         <form action={action} className="space-y-3">
           <input
-            name="email"
-            type="email"
+            name="username"
+            type="text"
             required
-            autoComplete="email"
-            placeholder="อีเมล"
+            autoComplete="username"
+            autoCapitalize="none"
+            placeholder="ชื่อผู้ใช้"
             className="input h-12 rounded-full px-5"
           />
           <input

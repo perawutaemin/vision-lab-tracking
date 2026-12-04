@@ -4,14 +4,16 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
-  const email = process.env.ADMIN_EMAIL ?? "admin@visionlab.local";
-  const password = process.env.ADMIN_PASSWORD ?? "admin1234";
+  const email = (process.env.ADMIN_USERNAME ?? "admin").toLowerCase(); // login username
+  const password = process.env.ADMIN_PASSWORD ?? "admin";
   const name = process.env.ADMIN_NAME ?? "อาจารย์ที่ปรึกษา";
 
+  const passwordHash = await bcrypt.hash(password, 10);
+  await prisma.user.deleteMany({ where: { role: "ADMIN", NOT: { email } } }); // drop admins from older usernames
   await prisma.user.upsert({
     where: { email },
-    update: { role: "ADMIN" },
-    create: { email, name, role: "ADMIN", passwordHash: await bcrypt.hash(password, 10) },
+    update: { role: "ADMIN", passwordHash },
+    create: { email, name, role: "ADMIN", passwordHash },
   });
 
   if ((await prisma.group.count()) > 0) {
