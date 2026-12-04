@@ -20,11 +20,11 @@ export default async function DashboardPage() {
 
   const [memberCount, ungrouped, groups, byStatus, upcoming, recent] = await Promise.all([
     prisma.user.count({ where: { role: "MEMBER" } }),
-    prisma.user.count({ where: { role: "MEMBER", groupId: null } }),
+    prisma.user.count({ where: { role: "MEMBER", memberships: { none: {} } } }),
     prisma.group.findMany({
       orderBy: { name: "asc" },
       include: {
-        members: { select: { id: true, name: true, avatarKey: true }, orderBy: { name: "asc" } },
+        memberships: { orderBy: [{ isAdmin: "desc" }, { user: { name: "asc" } }], select: { user: { select: { id: true, name: true, avatarKey: true } } } },
         tasks: { select: { status: true } },
       },
     }),
@@ -126,7 +126,7 @@ export default async function DashboardPage() {
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="hidden -space-x-2 md:flex">
-                          {g.members.slice(0, 4).map((m) => (
+                          {g.memberships.slice(0, 4).map(({ user: m }) => (
                             <span key={m.id} className="rounded-full ring-2 ring-white dark:ring-neutral-900">
                               <Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />
                             </span>

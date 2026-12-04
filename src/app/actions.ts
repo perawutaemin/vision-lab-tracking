@@ -28,18 +28,19 @@ export async function createGroup(formData: FormData): Promise<ActionResult> {
   if (!name) return { ok: false, error: "กรุณาใส่ชื่อกลุ่ม" };
   const color = str(formData.get("color"));
   const memberIds = [...new Set(formData.getAll("memberIds").filter((v): v is string => typeof v === "string" && v.length > 0))];
+  // Only students / sub-admins join groups; main admins already oversee every group.
+  const members = memberIds.length
+    ? await prisma.user.findMany({ where: { id: { in: memberIds }, role: "MEMBER" }, select: { id: true } })
+    : [];
   const group = await prisma.group.create({
-    data: { name, description: optional(formData.get("description")), color: color in GROUP_COLORS ? color : "blue" },
+    data: {
+      name,
+      description: optional(formData.get("description")),
+      color: color in GROUP_COLORS ? color : "blue",
+      memberships: { create: members.map((m) => ({ userId: m.id })) },
+    },
   });
-  let added = 0;
-  if (memberIds.length > 0) {
-    // Only students/sub-admins can belong to a group; joining a new group ends any old sub-admin role.
-    ({ count: added } = await prisma.user.updateMany({
-      where: { id: { in: memberIds }, role: "MEMBER" },
-      data: { groupId: group.id, isGroupAdmin: false },
-    }));
-  }
-  await logActivity(me.id, "group.created", `สร้างกลุ่ม ${q(name)}${added ? ` พร้อมสมาชิก ${added} คน` : ""}`, groupHref(group.id));
+  await logActivity(me.id, "group.created", `สร้างกลุ่ม ${q(name)}${members.length ? ` พร้อมสมาชิก ${members.length} คน` : ""}`, groupHref(group.id));
   revalidatePath("/", "layout");
   return { ok: true, id: group.id };
 }
@@ -63,78 +64,115 @@ export async function createUser(formData: FormData): Promise<ActionResult> {
   if (!name) return { ok: false, error: "กรุณาใส่ชื่อ-นามสกุล" };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { ok: false, error: "รูปแบบอีเมลไม่ถูกต้อง" };
   if (await prisma.user.findUnique({ where: { email } })) return { ok: false, error: "อีเมลนี้มีในระบบแล้ว" };
+  const groupIds = [...new Set(formData.getAll("groupId").filter((v): v is string => typeof v === "string" && v.length > 0))];
+  const groups = groupIds.length ? await prisma.group.findMany({ where: { id: { in: groupIds } }, select: { id: true, name: true } }) : [];
   const user = await prisma.user.create({
-    data: { name, email, studentId: optional(formData.get("studentId")), groupId: optional(formData.get("groupId")) },
-    include: { group: { select: { name: true } } },
+    data: {
+      name,
+      email,
+      studentId: optional(formData.get("studentId")),
+      memberships: { create: groups.map((g) => ({ groupId: g.id })) },
+    },
   });
-  await logActivity(me.id, "user.created", `เพิ่มผู้ใช้ ${name}${user.group ? ` เข้ากลุ่ม ${user.group.name}` : ""}`, `/users/${user.id}`);
+  const into = groups.length ? ` เข้ากลุ่ม ${groups.map((g) => g.name).join(", ")}` : "";
+  await logActivity(me.id, "user.created", `เพิ่มผู้ใช้ ${name}${into}`, `/users/${user.id}`);
   revalidatePath("/", "layout");
   return { ok: true, id: user.id };
 }
 
-export async function setUserGroup(userId: string, groupId: string | null) {
+/** Add someone to a group (they keep their other groups). */
+export async function addToGroup(userId: string, groupId: string) {
   const me = await requireAdmin();
-  const before = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, groupId: true, group: { select: { name: true } } } });
-  if (!before || before.groupId === groupId) return;
-  // A sub-admin role belongs to the old group, so it ends when the member leaves it.
-  const after = await prisma.user.update({ where: { id: userId }, data: { groupId, isGroupAdmin: false }, select: { group: { select: { name: true } } } });
-  if (after.group) {
-    const from = before.group ? ` จาก ${before.group.name}` : "";
-    await logActivity(me.id, "member.moved", `ย้าย ${before.name}${from} ไปกลุ่ม ${after.group.name}`, groupHref(groupId));
-  } else if (before.group) {
-    await logActivity(me.id, "member.removed", `นำ ${before.name} ออกจากกลุ่ม ${before.group.name}`, `/users/${userId}`);
-  }
+  const [user, group] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true, role: true } }),
+    prisma.group.findUnique({ where: { id: groupId }, select: { name: true } }),
+  ]);
+  if (!user || !group || user.role !== "MEMBER") return;
+  const existing = await prisma.membership.findUnique({ where: { userId_groupId: { userId, groupId } } });
+  if (existing) return;
+  await prisma.membership.create({ data: { userId, groupId } });
+  await logActivity(me.id, "member.added", `เพิ่ม ${user.name} เข้ากลุ่ม ${group.name}`, groupHref(groupId));
   revalidatePath("/", "layout");
 }
 
-/** Appoint or remove a group's "admin รอง". Only the professor (main admin) can do this. */
-export async function setGroupAdmin(userId: string, makeAdmin: boolean) {
+/** Remove someone from one group (their other groups are untouched). */
+export async function removeFromGroup(userId: string, groupId: string) {
   const me = await requireAdmin();
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, role: true, groupId: true, isGroupAdmin: true, group: { select: { name: true } } } });
-  if (!user || user.role !== "MEMBER" || !user.groupId || !user.group || user.isGroupAdmin === makeAdmin) return;
-  await prisma.user.update({ where: { id: userId }, data: { isGroupAdmin: makeAdmin } });
+  const m = await prisma.membership.findUnique({
+    where: { userId_groupId: { userId, groupId } },
+    include: { user: { select: { name: true } }, group: { select: { name: true } } },
+  });
+  if (!m) return;
+  await prisma.membership.delete({ where: { userId_groupId: { userId, groupId } } });
+  await logActivity(me.id, "member.removed", `นำ ${m.user.name} ออกจากกลุ่ม ${m.group.name}`, groupHref(groupId));
+  revalidatePath("/", "layout");
+}
+
+/** Appoint or remove a ผู้ดูแลย่อย for one group. Only a ผู้ดูแลหลัก can do this. */
+export async function setGroupAdmin(userId: string, groupId: string, makeAdmin: boolean) {
+  const me = await requireAdmin();
+  const m = await prisma.membership.findUnique({
+    where: { userId_groupId: { userId, groupId } },
+    include: { user: { select: { name: true } }, group: { select: { name: true } } },
+  });
+  if (!m || m.isAdmin === makeAdmin) return;
+  await prisma.membership.update({ where: { userId_groupId: { userId, groupId } }, data: { isAdmin: makeAdmin } });
   await logActivity(
     me.id,
     makeAdmin ? "group.admin.added" : "group.admin.removed",
-    makeAdmin ? `ตั้ง ${user.name} เป็นผู้ดูแลย่อยของกลุ่ม ${user.group.name}` : `ยกเลิกผู้ดูแลย่อยของ ${user.name} ในกลุ่ม ${user.group.name}`,
-    groupHref(user.groupId),
+    makeAdmin ? `ตั้ง ${m.user.name} เป็นผู้ดูแลย่อยของกลุ่ม ${m.group.name}` : `ยกเลิกผู้ดูแลย่อยของ ${m.user.name} ในกลุ่ม ${m.group.name}`,
+    groupHref(groupId),
   );
   revalidatePath("/", "layout");
 }
 
 /**
- * Change a user's role: นิสิต (MEMBER), ผู้ดูแลย่อย (MEMBER + isGroupAdmin in their group),
- * ผู้ดูแลหลัก (ADMIN: all groups, can log in with their email + a password set here).
+ * Change a user's role: นิสิต, ผู้ดูแลย่อย (of the chosen groups among the ones they belong to),
+ * ผู้ดูแลหลัก (ADMIN: all groups, logs in with their email + the password set here).
  */
-export async function setUserRole(userId: string, next: UserRoleKey, password?: string): Promise<ActionResult> {
+export async function setUserRole(
+  userId: string,
+  next: UserRoleKey,
+  opts: { password?: string; groupIds?: string[] } = {},
+): Promise<ActionResult> {
   const me = await requireAdmin();
-  const user = await prisma.user.findUnique({ where: { id: userId }, include: { group: { select: { name: true } } } });
+  const user = await prisma.user.findUnique({ where: { id: userId }, include: { memberships: { include: { group: { select: { id: true, name: true } } } } } });
   if (!user) return { ok: false, error: "ไม่พบผู้ใช้" };
   const current = userRole(user);
-  if (current === next) return { ok: true, id: userId };
+  if (current === next && next !== "sub") return { ok: true, id: userId };
   if (userId === me.id) return { ok: false, error: "เปลี่ยนบทบาทของตัวเองไม่ได้ ให้ผู้ดูแลหลักคนอื่นเปลี่ยนให้" };
-
-  if (current === "main") {
-    const admins = await prisma.user.count({ where: { role: "ADMIN" } });
-    if (admins <= 1) return { ok: false, error: "ต้องมีผู้ดูแลหลักอย่างน้อย 1 คน" };
+  if (current === "main" && (await prisma.user.count({ where: { role: "ADMIN" } })) <= 1) {
+    return { ok: false, error: "ต้องมีผู้ดูแลหลักอย่างน้อย 1 คน" };
   }
 
+  let detail = "";
   if (next === "main") {
-    if (!password || password.length < 4) return { ok: false, error: "ตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร" };
-    await prisma.user.update({
-      where: { id: userId },
-      // Main admins oversee every group, so they leave their own group.
-      data: { role: "ADMIN", passwordHash: await bcrypt.hash(password, 10), groupId: null, isGroupAdmin: false },
-    });
+    if (!opts.password || opts.password.length < 4) return { ok: false, error: "ตั้งรหัสผ่านอย่างน้อย 4 ตัวอักษร" };
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: userId }, data: { role: "ADMIN", passwordHash: await bcrypt.hash(opts.password, 10) } }),
+      // Main admins oversee every group, so per-group memberships no longer apply.
+      prisma.membership.deleteMany({ where: { userId } }),
+    ]);
   } else if (next === "sub") {
-    if (!user.groupId) return { ok: false, error: "ต้องอยู่ในกลุ่มก่อนจึงจะเป็นผู้ดูแลย่อยได้ ย้ายเข้ากลุ่มก่อน" };
-    await prisma.user.update({ where: { id: userId }, data: { role: "MEMBER", isGroupAdmin: true, passwordHash: null } });
+    const mine = new Set(user.memberships.map((m) => m.groupId));
+    const chosen = (opts.groupIds ?? []).filter((id) => mine.has(id));
+    if (user.memberships.length === 0) return { ok: false, error: "ต้องอยู่ในกลุ่มอย่างน้อย 1 กลุ่มก่อน" };
+    if (chosen.length === 0) return { ok: false, error: "เลือกอย่างน้อย 1 กลุ่มที่จะให้ดูแล" };
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: userId }, data: { role: "MEMBER", passwordHash: null } }),
+      prisma.membership.updateMany({ where: { userId }, data: { isAdmin: false } }),
+      prisma.membership.updateMany({ where: { userId, groupId: { in: chosen } }, data: { isAdmin: true } }),
+    ]);
+    detail = ` ของกลุ่ม ${user.memberships.filter((m) => chosen.includes(m.groupId)).map((m) => m.group.name).join(", ")}`;
   } else {
-    await prisma.user.update({ where: { id: userId }, data: { role: "MEMBER", isGroupAdmin: false, passwordHash: null } });
+    await prisma.$transaction([
+      prisma.user.update({ where: { id: userId }, data: { role: "MEMBER", passwordHash: null } }),
+      prisma.membership.updateMany({ where: { userId }, data: { isAdmin: false } }),
+    ]);
   }
 
-  const where = next === "sub" && user.group ? ` ของกลุ่ม ${user.group.name}` : "";
-  await logActivity(me.id, "user.role", `เปลี่ยนบทบาท ${user.name} จาก${roleLabel(current)} เป็น${roleLabel(next)}${where}`, `/users/${userId}`);
+  const text = current === next ? `เปลี่ยนกลุ่มที่ ${user.name} เป็นผู้ดูแลย่อย${detail}` : `เปลี่ยนบทบาท ${user.name} จาก${roleLabel(current)} เป็น${roleLabel(next)}${detail}`;
+  await logActivity(me.id, "user.role", text, `/users/${userId}`);
   revalidatePath("/", "layout");
   return { ok: true, id: userId };
 }

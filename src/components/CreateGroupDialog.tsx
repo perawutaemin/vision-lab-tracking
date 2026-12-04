@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Check, UsersRound } from "lucide-react";
+import { Check, UsersRound } from "lucide-react";
 import { createGroup } from "@/app/actions";
 import { GROUP_COLORS } from "@/lib/ui";
 import { MemberPicker, type Candidate } from "./MemberPicker";
@@ -13,7 +13,6 @@ export function CreateGroupDialog({ open, onClose, candidates = [] }: { open: bo
   const [color, setColor] = useState("blue");
   const [error, setError] = useState<string | null>(null);
   const [members, setMembers] = useState<string[]>([]);
-  const moving = candidates.filter((c) => members.includes(c.id) && c.groupName);
   const [pending, startTransition] = useTransition();
 
   function close() {
@@ -74,15 +73,6 @@ export function CreateGroupDialog({ open, onClose, candidates = [] }: { open: bo
               <span className="text-xs font-normal text-neutral-400">{members.length > 0 ? `เลือกแล้ว ${members.length} คน` : "ไม่บังคับ · เพิ่มทีหลังได้"}</span>
             </span>
             <MemberPicker candidates={candidates} selected={members} onChange={setMembers} />
-            {moving.length > 0 && (
-              <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-                <AlertCircle size={14} className="mt-px shrink-0" />
-                <span>
-                  {moving.map((c) => `${c.name} (${c.groupName})`).join(", ")} อยู่กลุ่มอื่นอยู่แล้ว จะถูกย้ายมากลุ่มนี้
-                  {moving.length > 0 && " และสิทธิ์ผู้ดูแลย่อยของกลุ่มเดิม (ถ้ามี) จะหายไป"}
-                </span>
-              </p>
-            )}
           </div>
         )}
 

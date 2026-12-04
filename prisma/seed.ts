@@ -41,7 +41,7 @@ async function main() {
   const users = await Promise.all(
     members.map(([n, handle, g], i) =>
       prisma.user.create({
-        data: { name: n, email: `${handle}@visionlab.local`, studentId: `6600${100 + i}`, groupId: groups[g].id },
+        data: { name: n, email: `${handle}@visionlab.local`, studentId: `6600${100 + i}`, memberships: { create: { groupId: groups[g].id } } },
       }),
     ),
   );

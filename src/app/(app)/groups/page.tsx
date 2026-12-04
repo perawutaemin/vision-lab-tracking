@@ -10,16 +10,20 @@ export default async function GroupsPage() {
   const candidates = await prisma.user.findMany({
     where: { role: "MEMBER" },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, avatarKey: true, studentId: true, group: { select: { name: true } } },
+    select: { id: true, name: true, avatarKey: true, studentId: true, memberships: { select: { group: { select: { name: true } } } } },
   });
   const groups = await prisma.group.findMany({
     orderBy: { name: "asc" },
-    include: { members: { select: { id: true, name: true, avatarKey: true, isGroupAdmin: true }, orderBy: [{ isGroupAdmin: "desc" }, { name: "asc" }] }, _count: { select: { tasks: true } } },
+    include: {
+      memberships: { orderBy: [{ isAdmin: "desc" }, { user: { name: "asc" } }], include: { user: { select: { id: true, name: true, avatarKey: true } } } },
+      _count: { select: { tasks: true } },
+    },
   });
 
   return (
     <>
-      <PageHeader title="กลุ่มวิจัย" subtitle={`${groups.length} กลุ่ม · เลือกกลุ่มเพื่อดูกระดานงานและสมาชิก`} action={<CreateGroupButton candidates={candidates.map((c) => ({ id: c.id, name: c.name, avatarKey: c.avatarKey, studentId: c.studentId, groupName: c.group?.name ?? null }))} />} />
+      <PageHeader title="กลุ่มวิจัย" subtitle={`${groups.length} กลุ่ม · เลือกกลุ่มเพื่อดูกระดานงานและสมาชิก`} 
+        action={<CreateGroupButton candidates={candidates.map((c) => ({ id: c.id, name: c.name, avatarKey: c.avatarKey, studentId: c.studentId, groupNames: c.memberships.map((m) => m.group.name) }))} />} />
 
 
       <div className="grid gap-3 md:grid-cols-2">
@@ -36,10 +40,10 @@ export default async function GroupsPage() {
               <span className="shrink-0 text-xs text-neutral-500">{g._count.tasks} งาน</span>
             </div>
             <ul className="mt-4 space-y-2">
-              {g.members.map((m) => (
-                <li key={m.id} className="flex items-center gap-2 text-sm"><Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />{m.name}{m.isGroupAdmin && <RoleBadge role="sub" />}</li>
+              {g.memberships.map(({ user: m, isAdmin }) => (
+                <li key={m.id} className="flex items-center gap-2 text-sm"><Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />{m.name}{isAdmin && <RoleBadge role="sub" />}</li>
               ))}
-              {g.members.length === 0 && <li className="text-sm text-neutral-400">ยังไม่มีสมาชิก</li>}
+              {g.memberships.length === 0 && <li className="text-sm text-neutral-400">ยังไม่มีสมาชิก</li>}
             </ul>
           </Link>
         ))}

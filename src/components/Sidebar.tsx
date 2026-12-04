@@ -25,7 +25,7 @@ import { Logo } from "./Logo";
 
 type Props = {
   admin: { name: string; email: string; avatarUrl: string | null };
-  groups: { id: string; name: string; color: string; _count: { members: number } }[];
+  groups: { id: string; name: string; color: string; memberCount: number }[];
   counts: { members: number };
   initialCollapsed: boolean;
   /** Shown at the right of the mobile top bar (e.g. the notification bell). */
@@ -123,7 +123,7 @@ export function Sidebar({ admin, groups, counts, initialCollapsed, mobileHeaderR
               <Link
                 key={g.id}
                 href={`/groups/${g.id}`}
-                title={`${g.name} · ${g._count.members} คน`}
+                title={`${g.name} · ${g.memberCount} คน`}
                 className={`flex h-10 w-10 items-center justify-center rounded-xl transition hover:bg-neutral-200/60 dark:hover:bg-neutral-800/70 ${
                   pathname === `/groups/${g.id}` ? "bg-white shadow-sm ring-1 ring-neutral-200/80 dark:bg-neutral-800 dark:ring-neutral-700" : ""
                 }`}
@@ -160,7 +160,7 @@ export function Sidebar({ admin, groups, counts, initialCollapsed, mobileHeaderR
                       <span className="flex-1 truncate">{g.name}</span>
                       <span className="flex items-center gap-1 text-xs text-neutral-400">
                         <Users size={12} />
-                        {g._count.members}
+                        {g.memberCount}
                       </span>
                     </Link>
                   );

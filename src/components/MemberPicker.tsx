@@ -5,7 +5,7 @@ import { Check, Search, X } from "lucide-react";
 import { avatarUrl } from "@/lib/ui";
 import { Avatar } from "./Avatar";
 
-export type Candidate = { id: string; name: string; avatarKey: string | null; groupName: string | null; studentId?: string | null };
+export type Candidate = { id: string; name: string; avatarKey: string | null; groupNames: string[]; studentId?: string | null };
 
 /** Searchable checklist for picking several people; selected ones show as removable chips. */
 export function MemberPicker({
@@ -23,10 +23,10 @@ export function MemberPicker({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = q
-      ? candidates.filter((c) => c.name.toLowerCase().includes(q) || c.studentId?.includes(q) || c.groupName?.toLowerCase().includes(q))
+      ? candidates.filter((c) => c.name.toLowerCase().includes(q) || c.studentId?.includes(q) || c.groupNames.some((g) => g.toLowerCase().includes(q)))
       : candidates;
     // People without a group first: they're the usual picks for a new group.
-    return [...list].sort((a, b) => Number(!!a.groupName) - Number(!!b.groupName) || a.name.localeCompare(b.name, "th"));
+    return [...list].sort((a, b) => a.groupNames.length - b.groupNames.length || a.name.localeCompare(b.name, "th"));
   }, [candidates, query]);
 
   const toggle = (id: string) => onChange(chosen.has(id) ? selected.filter((s) => s !== id) : [...selected, id]);
@@ -76,7 +76,12 @@ export function MemberPicker({
                   </span>
                   <Avatar name={c.name} src={avatarUrl(c.avatarKey)} size="sm" />
                   <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                  <span className={`shrink-0 text-xs ${c.groupName ? "text-neutral-400" : "text-emerald-600 dark:text-emerald-400"}`}>{c.groupName ?? "ยังไม่มีกลุ่ม"}</span>
+                  <span
+                    title={c.groupNames.join(", ")}
+                    className={`max-w-[45%] shrink-0 truncate text-xs ${c.groupNames.length ? "text-neutral-400" : "text-emerald-600 dark:text-emerald-400"}`}
+                  >
+                    {c.groupNames.length ? c.groupNames.join(", ") : "ยังไม่มีกลุ่ม"}
+                  </span>
                 </button>
               </li>
             );

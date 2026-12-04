@@ -17,7 +17,7 @@ export async function getBoardData(where: Prisma.TaskWhereInput = {}) {
         },
       },
     }),
-    prisma.user.findMany({ where: { role: "MEMBER" }, select: { id: true, name: true, groupId: true }, orderBy: { name: "asc" } }),
+    prisma.user.findMany({ where: { role: "MEMBER" }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
     prisma.group.findMany({ select: { id: true, name: true, color: true }, orderBy: { name: "asc" } }),
   ]);
   const boardTasks: BoardTask[] = tasks.map((t) => ({

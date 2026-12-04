@@ -34,7 +34,7 @@ export function DeleteGroupButton({ groupId, groupName, taskCount, memberCount }
             <h2 id="delete-group-title" className="text-lg font-semibold">ลบกลุ่ม “{groupName}”?</h2>
             <p className="mt-2 text-sm text-neutral-500">
               {taskCount > 0 ? <>งาน <b className="text-neutral-800 dark:text-neutral-200">{taskCount} ชิ้น</b> ในกลุ่มนี้จะถูกลบไปด้วย </> : null}
-              {memberCount > 0 ? `สมาชิก ${memberCount} คนจะยังอยู่ในระบบแต่ไม่มีกลุ่ม ` : null}
+              {memberCount > 0 ? `สมาชิก ${memberCount} คนจะออกจากกลุ่มนี้ (ยังอยู่ในระบบและกลุ่มอื่นตามเดิม) ` : null}
               การลบนี้ย้อนกลับไม่ได้
             </p>
             <div className="mt-6 flex justify-end gap-2">

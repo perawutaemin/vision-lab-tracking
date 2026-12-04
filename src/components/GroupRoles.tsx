@@ -32,9 +32,11 @@ export function RoleBadge({ role }: { role: "main" | "sub" | "student" }) {
 /** Professor-only control on a member row: make / unmake ผู้ดูแลย่อย, with confirmation. */
 export function GroupAdminToggle({
   member,
+  groupId,
   groupName,
 }: {
   member: { id: string; name: string; avatarKey: string | null; isGroupAdmin: boolean };
+  groupId: string;
   groupName: string;
 }) {
   const router = useRouter();
@@ -79,7 +81,7 @@ export function GroupAdminToggle({
             disabled={pending}
             onClick={() =>
               startTransition(async () => {
-                await setGroupAdmin(member.id, promote);
+                await setGroupAdmin(member.id, groupId, promote);
                 setOpen(false);
                 router.refresh();
               })

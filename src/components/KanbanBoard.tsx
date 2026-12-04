@@ -24,7 +24,7 @@ export type BoardTask = {
   updatedAt: string;
   attachments: AttachmentInfo[];
 };
-type Option = { id: string; name: string; groupId?: string | null; color?: string };
+type Option = { id: string; name: string; color?: string };
 
 type Props = {
   tasks: BoardTask[];

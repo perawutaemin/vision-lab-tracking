@@ -15,13 +15,11 @@ model User {
   role         String   @default("MEMBER") // ADMIN | MEMBER
   studentId    String?
   avatarKey    String?      @unique // profile photo file in UPLOAD_DIR
-  groupId      String?
-  group        Group?   @relation(fields: [groupId], references: [id], onDelete: SetNull)
-  isGroupAdmin Boolean  @default(false) // "admin รอง" of their group, chosen by the professor (main admin)
   tasks        Task[]       @relation("TaskAssignee")
   createdTasks Task[]       @relation("TaskCreatedBy")
   attachments  Attachment[]
   activities   Activity[]
+  memberships  Membership[]
   notificationsReadAt DateTime?
   createdAt    DateTime     @default(now())
 }
@@ -31,7 +29,7 @@ model Group {
   name        String
   description String?
   color       String   @default("blue")
-  members     User[]
+  memberships Membership[]
   tasks       Task[]
   createdAt   DateTime @default(now())
 }
@@ -80,4 +78,17 @@ model Activity {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// A person can be in many groups, and be ผู้ดูแลย่อย (isAdmin) of any of them.
+model Membership {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groupId   String
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  isAdmin   Boolean  @default(false) // ผู้ดูแลย่อย of this group, chosen by a ผู้ดูแลหลัก
+  createdAt DateTime @default(now())
+
+  @@id([userId, groupId])
+  @@index([groupId])
 }

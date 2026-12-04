@@ -16,11 +16,18 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   const where: Prisma.UserWhereInput = {};
   if (q) where.OR = [{ name: { contains: q } }, { email: { contains: q } }, { studentId: { contains: q } }];
-  if (group === "none") Object.assign(where, { groupId: null, role: "MEMBER" });
-  else if (group) where.groupId = group;
+  if (group === "none") Object.assign(where, { role: "MEMBER", memberships: { none: {} } });
+  else if (group) where.memberships = { some: { groupId: group } };
 
   const [users, groups] = await Promise.all([
-    prisma.user.findMany({ where, orderBy: [{ role: "asc" }, { isGroupAdmin: "desc" }, { name: "asc" }], include: { group: true, _count: { select: { tasks: true } } } }),
+    prisma.user.findMany({
+      where,
+      orderBy: [{ role: "asc" }, { name: "asc" }],
+      include: {
+        memberships: { orderBy: { group: { name: "asc" } }, include: { group: { select: { id: true, name: true, color: true } } } },
+        _count: { select: { tasks: true } },
+      },
+    }),
     prisma.group.findMany({ orderBy: { name: "asc" } }),
   ]);
 
@@ -60,9 +67,17 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               </div>
             </Link>
             <span className="hidden text-xs text-neutral-500 sm:block">{u._count.tasks} งาน</span>
-            <span className="hidden sm:block">{u.role !== "ADMIN" ? <GroupChip group={u.group} /> : <span className="text-xs text-neutral-400">ทุกกลุ่ม</span>}</span>
+            <span className="hidden max-w-[40%] flex-wrap justify-end gap-1 sm:flex">
+              {u.role === "ADMIN" ? (
+                <span className="text-xs text-neutral-400">ทุกกลุ่ม</span>
+              ) : u.memberships.length ? (
+                u.memberships.map((m) => <GroupChip key={m.groupId} group={m.group} />)
+              ) : (
+                <GroupChip group={null} />
+              )}
+            </span>
             <RoleSelect
-              user={{ id: u.id, name: u.name, email: u.email, groupName: u.group?.name ?? null }}
+              user={{ id: u.id, name: u.name, email: u.email, groups: u.memberships.map((m) => ({ ...m.group, isAdmin: m.isAdmin })) }}
               current={userRole(u)}
               isSelf={u.id === me.id}
               className="w-36 shrink-0"

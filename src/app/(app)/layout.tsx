@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const [groups, members, cookieStore, notifications] = await Promise.all([
     prisma.group.findMany({
       orderBy: { name: "asc" },
-      select: { id: true, name: true, color: true, _count: { select: { members: true } } },
+      select: { id: true, name: true, color: true, _count: { select: { memberships: true } } },
     }),
     prisma.user.count(), // the users page lists everyone, including admins
     cookies(),
@@ -23,7 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="md:flex">
       <Sidebar
         admin={{ name: admin.name, email: admin.email, avatarUrl: avatarUrl(admin.avatarKey) }}
-        groups={groups}
+        groups={groups.map((g) => ({ ...g, memberCount: g._count.memberships }))}
         counts={{ members }}
         initialCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed"}
         mobileHeaderRight={bell}
