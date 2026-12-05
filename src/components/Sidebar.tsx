@@ -57,8 +57,8 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobi
   const nav: { href: string; label: string; icon: LucideIcon; badge?: number; alert?: boolean }[] = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard },
     { href: "/announcements", label: "ประกาศ", icon: Megaphone, badge: counts.unreadAnnouncements, alert: true },
-    { href: "/groups", label: "กลุ่มวิจัย", icon: UsersRound, badge: groups.length },
-    ...(isAdmin ? [{ href: "/users", label: "ผู้ใช้", icon: Users, badge: counts.members }] : []),
+    { href: "/groups", label: "กลุ่มวิจัย", icon: UsersRound },
+    ...(isAdmin ? [{ href: "/users", label: "ผู้ใช้", icon: Users }] : []),
   ];
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 
@@ -109,19 +109,8 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobi
               {/* Unread dot on the icon when the rail is collapsed */}
               {mini && alert && !!badge && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand-blue ring-2 ring-neutral-50 dark:ring-neutral-950" />}
               {!mini && <span className="flex-1 truncate">{label}</span>}
-              {!mini && badge !== undefined && badge > 0 && (
-                <span
-                  className={`min-w-6 rounded-full px-1.5 py-0.5 text-center text-[11px] font-medium tabular-nums ${
-                    alert
-                      ? "bg-brand-blue text-white"
-                      : active
-                        ? "bg-brand-blue/10 text-brand-blue"
-                        : "bg-neutral-200/80 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"
-                  }`}
-                >
-                  {badge}
-                </span>
-              )}
+              {/* Unread announcements: a dot, no number */}
+              {!mini && alert && !!badge && <span aria-label="มีประกาศใหม่" className="h-2 w-2 shrink-0 rounded-full bg-brand-blue" />}
             </Link>
           );
         })}
@@ -170,10 +159,6 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobi
                     >
                       <span className={`h-2 w-2 shrink-0 rounded-full ring-4 ring-transparent transition ${groupColor(g.color).dot}`} />
                       <span className="flex-1 truncate">{g.name}</span>
-                      <span className="flex items-center gap-1 text-xs text-neutral-400">
-                        <Users size={12} />
-                        {g.memberCount}
-                      </span>
                     </Link>
                   );
                 })}
