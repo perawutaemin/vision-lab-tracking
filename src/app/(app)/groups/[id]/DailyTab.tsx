@@ -94,7 +94,7 @@ export async function DailyTab({
                 href={href({ date: c.date, month })}
                 aria-current={selected ? "date" : undefined}
                 title={writers.length ? `${writers.length} คนเขียนแล้ว: ${writers.map((w) => w.name).join(", ")}` : undefined}
-                className={`flex aspect-square min-h-14 flex-col rounded-xl p-1.5 text-left transition sm:aspect-[4/3] ${
+                className={`flex aspect-square min-h-14 min-w-0 flex-col overflow-hidden rounded-xl p-1.5 text-left transition sm:aspect-[4/3] ${
                   selected
                     ? "bg-brand-navy text-white dark:bg-white dark:text-neutral-900"
                     : writers.length
@@ -106,13 +106,16 @@ export async function DailyTab({
               >
                 <span className={`text-xs ${isToday ? "font-bold" : "font-medium"}`}>{c.day}</span>
                 {writers.length > 0 && (
-                  <span className="mt-auto flex items-center -space-x-1.5">
-                    {writers.slice(0, 3).map((w) => (
-                      <span key={w.id} className={`rounded-full ring-2 ${selected ? "ring-brand-navy dark:ring-white" : "ring-white dark:ring-neutral-900"}`}>
-                        <Avatar name={w.name} src={avatarUrl(w.avatarKey)} size="sm" />
-                      </span>
-                    ))}
-                    {writers.length > 3 && <span className="pl-2 text-[10px] font-medium">+{writers.length - 3}</span>}
+                  // Two faces + a count, clipped to the cell so busy days never spill into neighbours.
+                  <span className="mt-auto flex min-w-0 items-center overflow-hidden">
+                    <span className="flex shrink-0 -space-x-1.5">
+                      {writers.slice(0, 2).map((w) => (
+                        <span key={w.id} className={`rounded-full ring-2 ${selected ? "ring-brand-navy dark:ring-white" : "ring-white dark:ring-neutral-900"}`}>
+                          <Avatar name={w.name} src={avatarUrl(w.avatarKey)} size="sm" />
+                        </span>
+                      ))}
+                    </span>
+                    {writers.length > 2 && <span className="ml-0.5 truncate text-[10px] font-semibold tabular-nums">+{writers.length - 2}</span>}
                   </span>
                 )}
               </Link>
