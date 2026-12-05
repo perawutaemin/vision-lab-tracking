@@ -67,6 +67,7 @@ model Task {
   comments    Comment[]
   /// ผู้รับผิดชอบ (several people can share a card)
   assignees   User[]    @relation("TaskAssignees")
+  checklist   ChecklistItem[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 }
@@ -98,9 +99,27 @@ model Activity {
   text      String   // Thai sentence without the actor, e.g. เพิ่มการ์ด “X” ใน Medical Imaging
   href      String?  // where clicking the notification goes (null if the target was deleted)
   groupId   String?  // group the activity belongs to; decides who sees it (no FK so history survives deletes)
+  /// Personal notification (mention, due reminder): only this user sees it. Null = group/lab-wide.
+  recipientId String?
+  /// Dedupe key for generated notifications (e.g. one due reminder per card per day kind).
+  key       String?  @unique
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+  @@index([recipientId, createdAt])
+}
+
+/// A tick-box step inside a card.
+model ChecklistItem {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  text      String
+  done      Boolean  @default(false)
+  position  Float    @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([taskId, position])
 }
 
 /// A person can be in many groups, and be ผู้ดูแลย่อย (isAdmin) of any of them.

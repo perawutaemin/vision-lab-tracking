@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Download, File as FileIcon, Loader2, MessageSquare, Paperclip, Send, Trash2, X } from "lucide-react";
 import { addComment, deleteComment } from "@/app/actions";
 import { relativeTime } from "@/lib/ui";
+import { splitMentions, stripMentions } from "@/lib/mentions";
+import type { Person } from "./AssigneePicker";
 import { attachmentUrl, formatBytes, isPreviewableImage } from "./Attachments";
 import { Avatar } from "./Avatar";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -55,16 +57,45 @@ function CommentFiles({ files }: { files: CommentFile[] }) {
   );
 }
 
-/** Comment thread on a card: list + composer (text, files, pasted screenshots). */
+/** Comment text with @mentions shown as blue chips (yours highlighted). */
+function CommentText({ content, meId }: { content: string; meId: string }) {
+  return (
+    <>
+      {splitMentions(content).map((p, i) =>
+        p.type === "text" ? (
+          <span key={i}>{p.text}</span>
+        ) : (
+          <span
+            key={i}
+            className={`rounded px-0.5 font-medium ${p.id === meId ? "bg-brand-blue/15 text-brand-blue" : "text-brand-blue"}`}
+          >
+            @{p.name}
+          </span>
+        ),
+      )}
+    </>
+  );
+}
+
+/** The "@query" being typed right before the caret, if any. */
+function mentionQuery(text: string, caret: number) {
+  const m = /(?:^|\s)@([^\s@]{0,30})$/.exec(text.slice(0, caret));
+  return m ? { query: m[1], start: caret - m[1].length - 1 } : null;
+}
+
+/** Comment thread on a card: list + composer (text, files, pasted screenshots, @mentions). */
 export function Comments({
   taskId,
   comments,
   me,
+  people = [],
   readOnly = false,
 }: {
   taskId: string;
   comments: CommentInfo[];
   me: { id: string; name: string; avatarKey: string | null; isAdmin: boolean };
+  /** Who can be @mentioned (people on this board). */
+  people?: Person[];
   readOnly?: boolean;
 }) {
   const router = useRouter();
@@ -76,6 +107,47 @@ export function Comments({
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<CommentInfo | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  // @mention picker
+  const [mq, setMq] = useState<{ query: string; start: number } | null>(null);
+  const [mIndex, setMIndex] = useState(0);
+  const picked = useRef(new Map<string, string>()); // shown name → user id
+  const matches = mq
+    ? people.filter((p) => p.id !== me.id && p.name.toLowerCase().includes(mq.query.toLowerCase())).slice(0, 6)
+    : [];
+
+  function updateMention(value: string, caret: number) {
+    const next = mentionQuery(value, caret);
+    setMq(next);
+    if (next?.query !== mq?.query) setMIndex(0);
+  }
+
+  function pickMention(p: Person) {
+    if (!mq) return;
+    const el = textRef.current;
+    const caret = el?.selectionStart ?? text.length;
+    const insert = `@${p.name} `;
+    const next = text.slice(0, mq.start) + insert + text.slice(caret);
+    picked.current.set(p.name, p.id);
+    setText(next);
+    setMq(null);
+    requestAnimationFrame(() => {
+      el?.focus();
+      const pos = mq.start + insert.length;
+      el?.setSelectionRange(pos, pos);
+    });
+  }
+
+  /** "@Name" for people picked from the list → stored token @[Name](id). Longest names first. */
+  function encodeMentions(value: string) {
+    let out = value;
+    [...picked.current.entries()]
+      .sort((a, b) => b[0].length - a[0].length)
+      .forEach(([name, id]) => {
+        out = out.split(`@${name}`).join(`@[${name}](${id})`);
+      });
+    return out;
+  }
   // One preview URL per picked image, released when the list changes.
   const previews = useMemo(() => files.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : null)), [files]);
   useEffect(() => () => previews.forEach((u) => u && URL.revokeObjectURL(u)), [previews]);
@@ -93,7 +165,7 @@ export function Comments({
     if (!content && files.length === 0) return;
     setError(null);
     startTransition(async () => {
-      const res = await addComment(taskId, content, files.length > 0);
+      const res = await addComment(taskId, encodeMentions(content), files.length > 0);
       if (!res.ok) return setError(res.error);
       if (files.length) {
         const body = new FormData();
@@ -107,6 +179,7 @@ export function Comments({
       }
       setText("");
       setFiles([]);
+      picked.current.clear();
       router.refresh();
     });
   }
@@ -143,7 +216,11 @@ export function Comments({
                     </button>
                   )}
                 </p>
-                {c.content && <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">{c.content}</p>}
+                {c.content && (
+                  <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
+                    <CommentText content={c.content} meId={me.id} />
+                  </p>
+                )}
                 <CommentFiles files={c.attachments} />
               </div>
             </li>
@@ -170,14 +247,61 @@ export function Comments({
             setDragOver(false);
             addFiles(e.dataTransfer.files);
           }}
-          className={`min-w-0 flex-1 rounded-xl border transition focus-within:border-brand-blue focus-within:ring-2 focus-within:ring-brand-blue/20 ${
+          className={`relative min-w-0 flex-1 rounded-xl border transition focus-within:border-brand-blue focus-within:ring-2 focus-within:ring-brand-blue/20 ${
             dragOver ? "border-brand-blue bg-brand-blue/5" : "border-neutral-200 dark:border-neutral-700"
           }`}
         >
+          {/* @mention suggestions */}
+          {mq && matches.length > 0 && (
+            <ul role="listbox" aria-label="เลือกคนที่จะกล่าวถึง" className="absolute bottom-full left-0 z-20 mb-1 w-64 overflow-hidden rounded-xl border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+              {matches.map((p, i) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={i === mIndex}
+                    onMouseDown={(e) => {
+                      e.preventDefault(); // keep focus in the textarea
+                      pickMention(p);
+                    }}
+                    onMouseEnter={() => setMIndex(i)}
+                    className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${i === mIndex ? "bg-neutral-100 dark:bg-neutral-800" : ""}`}
+                  >
+                    <Avatar name={p.name} src={avatarSrc(p.avatarKey)} size="sm" />
+                    <span className="truncate">{p.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <textarea
+            ref={textRef}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              updateMention(e.target.value, e.target.selectionStart);
+            }}
+            onSelect={(e) => updateMention(e.currentTarget.value, e.currentTarget.selectionStart)}
+            onBlur={() => setMq(null)}
             onKeyDown={(e) => {
+              if (mq && matches.length > 0 && !e.nativeEvent.isComposing) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setMIndex((i) => (i + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
+                  return;
+                }
+                if (e.key === "Enter" || e.key === "Tab") {
+                  e.preventDefault();
+                  pickMention(matches[mIndex] ?? matches[0]);
+                  return;
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation(); // close the list, not the card panel
+                  setMq(null);
+                  return;
+                }
+              }
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 send();
@@ -193,7 +317,7 @@ export function Comments({
             }}
             rows={1}
             maxLength={3000}
-            placeholder="เขียนความคิดเห็น… วางรูปหรือลากไฟล์มาได้"
+            placeholder="เขียนความคิดเห็น… พิมพ์ @ เพื่อกล่าวถึง วางรูปหรือลากไฟล์มาได้"
             className="block max-h-40 min-h-9 w-full resize-y bg-transparent px-3 py-2 text-sm outline-none placeholder:text-neutral-400"
           />
 
@@ -248,7 +372,7 @@ export function Comments({
         {toDelete && (
           <>
             <p className="text-xs text-neutral-500">{toDelete.user?.name ?? "ผู้ใช้ที่ถูกลบ"}</p>
-            <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap">{toDelete.content || `(ไฟล์ ${toDelete.attachments.length} ไฟล์)`}</p>
+            <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap">{stripMentions(toDelete.content) || `(ไฟล์ ${toDelete.attachments.length} ไฟล์)`}</p>
           </>
         )}
       </ConfirmDialog>

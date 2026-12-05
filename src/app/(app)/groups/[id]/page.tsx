@@ -27,10 +27,10 @@ export default async function GroupPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string; month?: string; date?: string }>;
+  searchParams: Promise<{ tab?: string; month?: string; date?: string; task?: string }>;
 }) {
   const { id } = await params;
-  const { tab, month, date } = await searchParams;
+  const { tab, month, date, task: openTask } = await searchParams;
   const view = tab === "members" ? "members" : tab === "daily" ? "daily" : "board";
 
   const me = await requireUser();
@@ -180,7 +180,7 @@ export default async function GroupPage({
       </nav>
 
       {view === "board" ? (
-        <KanbanBoard {...board} groupId={id} readOnly={closed} me={{ id: me.id, name: me.name, avatarKey: me.avatarKey, isAdmin: isMainAdmin(me) }} />
+        <KanbanBoard {...board} groupId={id} readOnly={closed} openTaskId={board.tasks.some((t) => t.id === openTask) ? openTask : undefined} me={{ id: me.id, name: me.name, avatarKey: me.avatarKey, isAdmin: isMainAdmin(me) }} />
       ) : view === "daily" ? (
         <DailyTab
           groupId={id}

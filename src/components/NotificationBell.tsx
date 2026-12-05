@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, CheckCheck } from "lucide-react";
+import { Bell, BellOff, CheckCheck, AlarmClock } from "lucide-react";
 import { markNotificationsRead } from "@/app/actions";
 import type { NotificationItem } from "@/lib/notifications";
 import { relativeTime } from "@/lib/ui";
@@ -124,10 +124,22 @@ export function NotificationBell({ initial }: { initial: { items: NotificationIt
                       n.unread ? "bg-brand-blue/[0.04]" : ""
                     }`}
                   >
-                    <Avatar name={n.actorName} src={n.actorAvatar} />
+                    {n.kind === "due" ? (
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                        <AlarmClock size={16} />
+                      </span>
+                    ) : (
+                      <Avatar name={n.actorName} src={n.actorAvatar} />
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="text-sm leading-snug text-neutral-700 dark:text-neutral-300">
-                        <span className="font-semibold text-neutral-900 dark:text-white">{n.actorName}</span> {n.text}
+                        {n.kind === "due" ? (
+                          n.text
+                        ) : (
+                          <>
+                            <span className="font-semibold text-neutral-900 dark:text-white">{n.actorName}</span> {n.text}
+                          </>
+                        )}
                       </p>
                       <p className={`mt-0.5 text-xs ${n.unread ? "font-medium text-brand-blue" : "text-neutral-500"}`}>{relativeTime(n.createdAt)}</p>
                     </div>

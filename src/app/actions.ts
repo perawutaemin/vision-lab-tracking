@@ -9,7 +9,8 @@ import { requireAdmin, requireUser } from "@/lib/auth";
 import { SESSION_COOKIE } from "@/lib/session";
 import { GROUP_COLORS, GROUP_ROLE_LABEL, isStatus, roleLabel, userRole, type GroupRoleKey, type UserRoleKey } from "@/lib/ui";
 import { removeFiles } from "@/lib/storage";
-import { groupHref, logActivity, q, statusLabel } from "@/lib/activity";
+import { groupHref, logActivity, notifyUser, q, statusLabel, taskHref } from "@/lib/activity";
+import { MENTION_RE, mentionedIds, stripMentions } from "@/lib/mentions";
 import { Forbidden, assertGroup, assertGroupOpen, canCreateGroup, canManageGroup, canManageMembers, canUseBoard, groupRoleOf, isMainAdmin } from "@/lib/permissions";
 import { isDateStr, thaiDateLabel, todayStr } from "@/lib/daily";
 import { canModerate, canPostTo } from "@/lib/announcements";
@@ -307,10 +308,71 @@ export async function addComment(taskId: string, content: string, withFiles = fa
   const text = content.trim();
   if (!text && !withFiles) return { ok: false, error: "พิมพ์ความคิดเห็นหรือแนบไฟล์ก่อน" };
   if (text.length > 3000) return { ok: false, error: "ยาวเกิน 3,000 ตัวอักษร" };
-  const c = await prisma.comment.create({ data: { taskId, userId: me.id, content: text } });
-  await logActivity(me.id, "comment.created", `แสดงความคิดเห็นในการ์ด ${q(task.title)}`, groupHref(task.groupId), task.groupId);
+  // Only people who can see this board can be mentioned; anything else stays plain "@Name" text.
+  const allowed = new Set(await eligibleAssignees(task.groupId, mentionedIds(text)));
+  const stored = text.replace(MENTION_RE, (m, name, id) => (allowed.has(id) ? m : `@${name}`));
+  const c = await prisma.comment.create({ data: { taskId, userId: me.id, content: stored } });
+  const href = taskHref(task.groupId, taskId);
+  await logActivity(me.id, "comment.created", `แสดงความคิดเห็นในการ์ด ${q(task.title)}`, href, task.groupId);
+  const preview = stripMentions(stored).replace(/\s+/g, " ").trim();
+  for (const uid of allowed) {
+    if (uid === me.id) continue;
+    await notifyUser(
+      me.id,
+      uid,
+      "comment.mention",
+      `กล่าวถึงคุณในการ์ด ${q(task.title)}${preview ? `: “${preview.length > 80 ? `${preview.slice(0, 77)}…` : preview}”` : ""}`,
+      href,
+      task.groupId,
+    );
+  }
   done();
   return { ok: true, id: c.id };
+}
+
+/* ---------- Checklist (tick-box steps in a card) ---------- */
+
+async function checklistTask(taskId: string) {
+  const me = await requireUser();
+  const groupId = await taskGroup(taskId); // also refuses closed projects
+  await assertGroup(me, groupId, canUseBoard);
+  return me;
+}
+
+async function itemTask(itemId: string) {
+  const item = await prisma.checklistItem.findUnique({ where: { id: itemId }, select: { taskId: true } });
+  if (!item) throw new Forbidden("ไม่พบรายการ");
+  await checklistTask(item.taskId);
+  return item.taskId;
+}
+
+export async function addChecklistItem(taskId: string, text: string): Promise<ActionResult> {
+  await checklistTask(taskId);
+  const t = text.trim();
+  if (!t) return { ok: false, error: "พิมพ์รายการก่อน" };
+  if (t.length > 300) return { ok: false, error: "ยาวเกิน 300 ตัวอักษร" };
+  const count = await prisma.checklistItem.count({ where: { taskId } });
+  if (count >= 100) return { ok: false, error: "เพิ่มได้สูงสุด 100 รายการ" };
+  const last = await prisma.checklistItem.findFirst({ where: { taskId }, orderBy: { position: "desc" }, select: { position: true } });
+  const item = await prisma.checklistItem.create({ data: { taskId, text: t, position: (last?.position ?? 0) + 1 } });
+  done();
+  return { ok: true, id: item.id };
+}
+
+export async function setChecklistItem(itemId: string, data: { done?: boolean; text?: string }): Promise<ActionResult> {
+  await itemTask(itemId);
+  const text = data.text?.trim();
+  if (data.text !== undefined && !text) return { ok: false, error: "รายการว่างไม่ได้" };
+  if (text && text.length > 300) return { ok: false, error: "ยาวเกิน 300 ตัวอักษร" };
+  await prisma.checklistItem.update({ where: { id: itemId }, data: { done: data.done, text } });
+  done();
+  return { ok: true, id: itemId };
+}
+
+export async function deleteChecklistItem(itemId: string) {
+  await itemTask(itemId);
+  await prisma.checklistItem.delete({ where: { id: itemId } });
+  done();
 }
 
 /** Delete a comment: its author, or a ผู้ดูแลหลัก. */
@@ -359,16 +421,26 @@ export async function updateTask(
   }
   const title = data.title.trim();
   if (!title) return;
-  const task = await prisma.task.update({
-    where: { id: taskId },
-    data: {
-      title,
-      description: data.description?.trim() || null,
-      assigneeId: data.assigneeId,
-      groupId: data.groupId,
-      dueDate: data.dueDate ? new Date(data.dueDate) : null,
-    },
-  });
+  const next = {
+    title,
+    description: data.description?.trim() || null,
+    assigneeId: data.assigneeId,
+    groupId: data.groupId,
+    dueDate: data.dueDate ? new Date(data.dueDate) : null,
+  };
+  // Autosave can fire without real edits (e.g. opening a card); don't write or notify then.
+  const cur = await prisma.task.findUnique({ where: { id: taskId }, select: { title: true, description: true, assigneeId: true, groupId: true, dueDate: true } });
+  if (
+    cur &&
+    cur.title === next.title &&
+    (cur.description ?? null) === next.description &&
+    cur.assigneeId === next.assigneeId &&
+    cur.groupId === next.groupId &&
+    (cur.dueDate?.getTime() ?? null) === (next.dueDate?.getTime() ?? null)
+  ) {
+    return;
+  }
+  const task = await prisma.task.update({ where: { id: taskId }, data: next });
   await logActivity(me.id, "task.updated", `แก้ไขการ์ด ${q(title)}`, groupHref(task.groupId), task.groupId);
   done();
 }

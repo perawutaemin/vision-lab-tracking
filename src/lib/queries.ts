@@ -12,6 +12,7 @@ export async function getBoardData(where: Prisma.TaskWhereInput = {}) {
         assignee: { select: { id: true, name: true } },
         createdBy: { select: { id: true, name: true, avatarKey: true } },
         assignees: { select: { id: true, name: true, avatarKey: true }, orderBy: { name: "asc" } },
+        checklist: { orderBy: { position: "asc" }, select: { id: true, text: true, done: true } },
         comments: {
           orderBy: { createdAt: "asc" },
           select: {

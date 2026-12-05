@@ -9,6 +9,8 @@ import { addComment, setTaskAssignees } from "@/app/actions";
 import { AssigneePicker, type Person } from "./AssigneePicker";
 import { Attachments, attachmentUrl, formatBytes, isPreviewableImage, type AttachmentInfo } from "./Attachments";
 import { Comments, type CommentInfo } from "./Comments";
+import { Checklist, ChecklistProgress, type ChecklistItemInfo } from "./Checklist";
+import { dueLabel, dueTone } from "@/lib/due";
 import { Avatar } from "./Avatar";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { Modal } from "./Modal";
@@ -31,6 +33,7 @@ export type BoardTask = {
   attachments: AttachmentInfo[];
   comments: CommentInfo[];
   assignees: { id: string; name: string; avatarKey: string | null }[];
+  checklist: ChecklistItemInfo[];
 };
 export type BoardMe = { id: string; name: string; avatarKey: string | null; isAdmin: boolean };
 type Option = { id: string; name: string; color?: string; avatarKey?: string | null };
@@ -44,6 +47,8 @@ type Props = {
   me: BoardMe;
   /** Closed project: view only (no add/drag/edit). */
   readOnly?: boolean;
+  /** Open this card's panel on load (links from notifications, งานของฉัน, search). */
+  openTaskId?: string;
 };
 
 type DragState = {
@@ -57,18 +62,34 @@ type DragState = {
   beforeId: string | null;
 };
 
-export function KanbanBoard({ tasks: initial, groups, groupId, me, members, readOnly = false }: Props) {
+export function KanbanBoard({ tasks: initial, groups, groupId, me, members, readOnly = false, openTaskId }: Props) {
   const [tasks, setTasks] = useState(initial);
   const [drag, setDrag] = useState<DragState | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(openTaskId ?? null);
   const [addingIn, setAddingIn] = useState<StatusKey | null>(null);
   const editing = editingId ? (tasks.find((t) => t.id === editingId) ?? null) : null;
   const [, startTransition] = useTransition();
   const tasksRef = useRef(tasks);
   tasksRef.current = tasks;
   const suppressClick = useRef(false);
+  const router = useRouter();
 
   useEffect(() => setTasks(initial), [initial]);
+  // Following another ?task= link while already on this board.
+  useEffect(() => {
+    if (openTaskId) setEditingId(openTaskId);
+  }, [openTaskId]);
+
+  function closePeek() {
+    setEditingId(null);
+    // Drop ?task= through the router, so a reload doesn't reopen the panel and following the same
+    // link again (search, notification) counts as a new value.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("task")) {
+      url.searchParams.delete("task");
+      router.replace(url.pathname + url.search, { scroll: false });
+    }
+  }
 
   const column = (list: BoardTask[], status: string) =>
     list.filter((t) => t.status === status).sort((a, b) => a.position - b.position);
@@ -252,7 +273,7 @@ export function KanbanBoard({ tasks: initial, groups, groupId, me, members, read
       )}
 
       {editing && (
-        <TaskPeek key={editing.id} task={editing} me={me} people={members} readOnly={readOnly} onStatusChange={(st) => setStatus(editing.id, st)} onClose={() => setEditingId(null)} />
+        <TaskPeek key={editing.id} task={editing} me={me} people={members} readOnly={readOnly} onStatusChange={(st) => setStatus(editing.id, st)} onClose={closePeek} />
       )}
     </>
   );
@@ -280,10 +301,16 @@ function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean 
         </span>
       )}
       <p className="text-sm leading-snug">{t.title}</p>
-      {(t.createdBy || t.assignees.length > 0 || t.dueDate || fileCount > 0 || commentCount > 0) && (
+      {(t.createdBy || t.assignees.length > 0 || t.dueDate || fileCount > 0 || commentCount > 0 || t.checklist.length > 0) && (
         <div className="mt-3 flex items-center justify-between gap-2">
           <span className="flex items-center gap-3 text-xs text-neutral-500">
-            {t.dueDate && <span>📅 {new Date(t.dueDate).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</span>}
+            {t.dueDate && (
+              <span className={`inline-flex items-center gap-1 ${dueTone(t.dueDate, t.status)}`} title="กำหนดส่ง">
+                <CalendarDays size={12} />
+                {dueLabel(t.dueDate, t.status)}
+              </span>
+            )}
+            <ChecklistProgress items={t.checklist} />
             {fileCount > 0 && (
               <span className="inline-flex items-center gap-0.5" title={`${fileCount} ไฟล์แนบ`}>
                 <Paperclip size={12} />
@@ -758,6 +785,7 @@ function TaskPeek({
                   onChange={(e) => setDue(e.target.value)}
                   className="rounded-lg bg-transparent px-2 py-1 text-sm outline-none hover:bg-neutral-100 focus:bg-neutral-100 disabled:hover:bg-transparent dark:hover:bg-neutral-800 dark:focus:bg-neutral-800"
                 />
+                {due && <span className={`text-xs ${dueTone(due, task.status)}`}>{dueLabel(due, task.status)}</span>}
                 {due && !readOnly && (
                   <button type="button" onClick={() => setDue("")} className="text-xs text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200">
                     ล้าง
@@ -774,13 +802,14 @@ function TaskPeek({
             value={description}
             readOnly={readOnly}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder={readOnly ? "ไม่มีรายละเอียด" : "เขียนรายละเอียด หมายเหตุ ลิงก์ หรือ checklist…"}
+            placeholder={readOnly ? "ไม่มีรายละเอียด" : "เขียนรายละเอียด หมายเหตุ หรือลิงก์…"}
             aria-label="รายละเอียด"
             className="min-h-24 text-[15px] leading-relaxed text-neutral-800 placeholder:text-neutral-400 dark:text-neutral-200"
           />
 
+          <Checklist taskId={task.id} items={task.checklist} readOnly={readOnly} />
           <Attachments taskId={task.id} attachments={task.attachments} readOnly={readOnly} />
-          <Comments taskId={task.id} comments={task.comments} me={me} readOnly={readOnly} />
+          <Comments taskId={task.id} comments={task.comments} me={me} people={people} readOnly={readOnly} />
         </div>
       </aside>
       <ConfirmDialog
