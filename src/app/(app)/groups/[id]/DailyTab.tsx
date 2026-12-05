@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
-import { DailyEditor, DeleteDailyButton } from "@/components/DailyEditor";
+import { DailyEditor } from "@/components/DailyEditor";
+import { DailyEntryList } from "@/components/DailyEntryList";
 import { prisma } from "@/lib/db";
 import { isDateStr, isMonthStr, monthGrid, shiftMonth, thaiDateLabel, thaiMonthLabel, todayStr } from "@/lib/daily";
 import { avatarUrl } from "@/lib/ui";
@@ -56,7 +57,7 @@ export async function DailyTab({
   };
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       {/* Calendar */}
       <section className="card p-4 sm:p-5">
         <div className="mb-4 flex items-center justify-between gap-2">
@@ -125,7 +126,8 @@ export async function DailyTab({
       </section>
 
       {/* Selected day */}
-      <section className="card flex flex-col p-4 sm:p-5">
+      {/* On desktop the day panel fits the screen; only the entry list scrolls inside it. */}
+      <section className="card flex flex-col p-4 sm:p-5 lg:max-h-[max(24rem,calc(100dvh-19rem))]">
         <div className="mb-4">
           <h2 className="font-semibold">{thaiDateLabel(date)}</h2>
           <p className="text-xs text-neutral-500">
@@ -139,36 +141,30 @@ export async function DailyTab({
           <p className="rounded-xl bg-neutral-50 px-3 py-2 text-sm text-neutral-500 dark:bg-neutral-800/50">วันนี้ยังมาไม่ถึง เขียนล่วงหน้าไม่ได้</p>
         )}
 
-        <ul className="mt-4 space-y-3">
-          {dayLogs.map((l) => (
-            <li key={l.id} className={`rounded-2xl border p-3 ${l.userId === me.id ? "border-brand-blue/30" : "border-neutral-200 dark:border-neutral-800"}`}>
-              <div className="mb-1.5 flex items-center gap-2">
-                <Avatar name={l.user.name} src={avatarUrl(l.user.avatarKey)} size="sm" />
-                <span className="truncate text-sm font-medium">
-                  {l.user.name}
-                  {l.userId === me.id && <span className="ml-1 text-xs font-normal text-neutral-400">(คุณ)</span>}
-                </span>
-                <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] text-neutral-400">
-                  <Clock size={11} />
-                  {l.updatedAt.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" })}
-                  {l.updatedAt.getTime() - l.createdAt.getTime() > 1000 && " (แก้ไข)"}
-                </span>
-                {isAdmin && l.userId !== me.id && <DeleteDailyButton id={l.id} />}
-              </div>
-              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">{l.content}</p>
-            </li>
-          ))}
-          {dayLogs.length === 0 && <li className="py-6 text-center text-sm text-neutral-400">ยังไม่มีใครเขียนวันนี้</li>}
-        </ul>
+        <div className="-mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1">
+          <DailyEntryList
+            meId={me.id}
+            canModerate={isAdmin}
+            entries={dayLogs.map((l) => ({
+              id: l.id,
+              userId: l.userId,
+              name: l.user.name,
+              avatar: avatarUrl(l.user.avatarKey),
+              content: l.content,
+              time: l.updatedAt.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }),
+              edited: l.updatedAt.getTime() - l.createdAt.getTime() > 1000,
+            }))}
+          />
+        </div>
 
         {missing.length > 0 && (
-          <div className="mt-4 border-t border-neutral-100 pt-3 dark:border-neutral-800">
+          <div className="mt-3 shrink-0 border-t border-neutral-100 pt-3 dark:border-neutral-800">
             <p className="mb-2 text-xs font-medium text-neutral-500">ยังไม่ได้เขียน ({missing.length})</p>
-            <div className="flex flex-wrap gap-1.5">
+            {/* Faces only (names on hover) so a big group doesn't take several lines. */}
+            <div className="flex flex-wrap gap-1" title={missing.map((p) => p.name).join(", ")}>
               {missing.map((p) => (
-                <span key={p.id} className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 py-0.5 pl-0.5 pr-2.5 text-xs text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                  <Avatar name={p.name} src={avatarUrl(p.avatarKey)} size="sm" />
-                  {p.name}
+                <span key={p.id} className="rounded-full ring-2 ring-white dark:ring-neutral-900">
+                  <Avatar name={p.name} src={avatarUrl(p.avatarKey)} />
                 </span>
               ))}
             </div>
