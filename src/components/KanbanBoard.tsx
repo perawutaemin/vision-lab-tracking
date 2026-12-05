@@ -560,14 +560,30 @@ function PropRow({ icon: Icon, label, children }: { icon: typeof Clock; label: s
 function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTask; me: BoardMe; people: Person[]; onStatusChange: (s: StatusKey) => void; onClose: () => void }) {
   const router = useRouter();
   const [assignees, setAssignees] = useState<string[]>(task.assignees.map((a) => a.id));
-  function changeAssignees(ids: string[]) {
-    setAssignees(ids);
-    setSaveState("saving");
+  const assigneeTimer = useRef<number | undefined>(undefined);
+  const pendingAssignees = useRef<string[] | null>(null);
+  const flushAssignees = useRef(() => {
+    const ids = pendingAssignees.current;
+    if (!ids) return;
+    pendingAssignees.current = null;
     void setTaskAssignees(task.id, ids).then(() => {
       setSaveState("saved");
       router.refresh();
     });
+  }).current;
+  /** Picking several people in a row is saved once (one notification), shortly after the last click. */
+  function changeAssignees(ids: string[]) {
+    setAssignees(ids);
+    setSaveState("saving");
+    pendingAssignees.current = ids;
+    window.clearTimeout(assigneeTimer.current);
+    assigneeTimer.current = window.setTimeout(flushAssignees, 800);
   }
+  // Closing the panel right after picking still saves.
+  useEffect(() => () => {
+    window.clearTimeout(assigneeTimer.current);
+    flushAssignees();
+  }, [flushAssignees]);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
   const [due, setDue] = useState(task.dueDate ? task.dueDate.slice(0, 10) : "");
