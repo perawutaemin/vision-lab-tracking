@@ -11,6 +11,10 @@ export async function getBoardData(where: Prisma.TaskWhereInput = {}) {
         group: { select: { id: true, name: true, color: true } },
         assignee: { select: { id: true, name: true } },
         createdBy: { select: { id: true, name: true, avatarKey: true } },
+        comments: {
+          orderBy: { createdAt: "asc" },
+          select: { id: true, content: true, createdAt: true, user: { select: { id: true, name: true, avatarKey: true } } },
+        },
         attachments: {
           orderBy: { createdAt: "asc" },
           select: { id: true, filename: true, mimeType: true, size: true, createdAt: true, uploadedBy: { select: { name: true } } },
@@ -26,6 +30,7 @@ export async function getBoardData(where: Prisma.TaskWhereInput = {}) {
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
     attachments: t.attachments.map((a) => ({ ...a, createdAt: a.createdAt.toISOString(), uploadedBy: a.uploadedBy?.name ?? null })),
+    comments: t.comments.map((c) => ({ ...c, createdAt: c.createdAt.toISOString() })),
   }));
   return { tasks: boardTasks, members, groups };
 }

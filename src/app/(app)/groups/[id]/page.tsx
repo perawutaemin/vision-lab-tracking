@@ -165,7 +165,7 @@ export default async function GroupPage({
       </nav>
 
       {view === "board" ? (
-        <KanbanBoard {...board} groupId={id} />
+        <KanbanBoard {...board} groupId={id} me={{ id: me.id, name: me.name, avatarKey: me.avatarKey, isAdmin: isMainAdmin(me) }} />
       ) : view === "daily" ? (
         <DailyTab
           groupId={id}

@@ -195,7 +195,7 @@ export async function createTask(input: {
   assigneeId: string | null;
   description?: string | null;
   dueDate?: string | null;
-}) {
+}): Promise<{ id: string } | undefined> {
   const me = await requireUser();
   await assertGroup(me, input.groupId, canUseBoard);
   const title = input.title.trim();
@@ -218,6 +218,33 @@ export async function createTask(input: {
     },
   });
   await logActivity(me.id, "task.created", `เพิ่มการ์ด ${q(title)}${task.group ? ` ใน ${task.group.name}` : ""}`, groupHref(task.groupId), task.groupId);
+  done();
+  return { id: task.id };
+}
+
+// ---------- Comments (anyone in the card's group) ----------
+
+export async function addComment(taskId: string, content: string): Promise<ActionResult> {
+  const me = await requireUser();
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { title: true, groupId: true } });
+  if (!task) return { ok: false, error: "ไม่พบการ์ด" };
+  await assertGroup(me, task.groupId, canUseBoard);
+  const text = content.trim();
+  if (!text) return { ok: false, error: "พิมพ์ความคิดเห็นก่อน" };
+  if (text.length > 3000) return { ok: false, error: "ยาวเกิน 3,000 ตัวอักษร" };
+  const c = await prisma.comment.create({ data: { taskId, userId: me.id, content: text } });
+  await logActivity(me.id, "comment.created", `แสดงความคิดเห็นในการ์ด ${q(task.title)}`, groupHref(task.groupId), task.groupId);
+  done();
+  return { ok: true, id: c.id };
+}
+
+/** Delete a comment: its author, or a ผู้ดูแลหลัก. */
+export async function deleteComment(id: string) {
+  const me = await requireUser();
+  const c = await prisma.comment.findUnique({ where: { id }, select: { userId: true } });
+  if (!c) return;
+  if (c.userId !== me.id && !isMainAdmin(me)) throw new Forbidden("ลบได้เฉพาะความคิดเห็นของตัวเอง");
+  await prisma.comment.delete({ where: { id } });
   done();
 }
 

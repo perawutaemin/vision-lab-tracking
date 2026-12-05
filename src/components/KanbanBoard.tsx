@@ -3,8 +3,11 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createTask, deleteTask, moveTask, updateTask } from "@/app/actions";
 import { STATUSES, avatarUrl, groupColor, type StatusKey } from "@/lib/ui";
-import { CalendarDays, CircleDot, Clock, Loader2, MoreHorizontal, Paperclip, Plus, Trash2, User, Users, X } from "lucide-react";
-import { Attachments, attachmentUrl, isPreviewableImage, type AttachmentInfo } from "./Attachments";
+import { CalendarDays, CircleDot, Clock, Loader2, MessageSquare, MoreHorizontal, Paperclip, Plus, Trash2, UploadCloud, User, Users, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { addComment } from "@/app/actions";
+import { Attachments, attachmentUrl, formatBytes, isPreviewableImage, type AttachmentInfo } from "./Attachments";
+import { Comments, type CommentInfo } from "./Comments";
 import { Avatar } from "./Avatar";
 import { Modal } from "./Modal";
 import { Select, type SelectOption } from "./Select";
@@ -24,7 +27,9 @@ export type BoardTask = {
   createdAt: string;
   updatedAt: string;
   attachments: AttachmentInfo[];
+  comments: CommentInfo[];
 };
+export type BoardMe = { id: string; name: string; avatarKey: string | null; isAdmin: boolean };
 type Option = { id: string; name: string; color?: string };
 
 type Props = {
@@ -33,6 +38,7 @@ type Props = {
   groups: Option[];
   /** When set, the board is locked to this group. */
   groupId?: string;
+  me: BoardMe;
 };
 
 type DragState = {
@@ -46,7 +52,7 @@ type DragState = {
   beforeId: string | null;
 };
 
-export function KanbanBoard({ tasks: initial, groups, groupId }: Props) {
+export function KanbanBoard({ tasks: initial, groups, groupId, me }: Props) {
   const [tasks, setTasks] = useState(initial);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -240,7 +246,7 @@ export function KanbanBoard({ tasks: initial, groups, groupId }: Props) {
       )}
 
       {editing && (
-        <TaskPeek key={editing.id} task={editing} onStatusChange={(st) => setStatus(editing.id, st)} onClose={() => setEditingId(null)} />
+        <TaskPeek key={editing.id} task={editing} me={me} onStatusChange={(st) => setStatus(editing.id, st)} onClose={() => setEditingId(null)} />
       )}
     </>
   );
@@ -249,6 +255,7 @@ export function KanbanBoard({ tasks: initial, groups, groupId }: Props) {
 function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean }) {
   const cover = t.attachments.find(isPreviewableImage);
   const fileCount = t.attachments.length;
+  const commentCount = t.comments.length;
   return (
     <>
       {cover && (
@@ -267,7 +274,7 @@ function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean 
         </span>
       )}
       <p className="text-sm leading-snug">{t.title}</p>
-      {(t.createdBy || t.dueDate || fileCount > 0) && (
+      {(t.createdBy || t.dueDate || fileCount > 0 || commentCount > 0) && (
         <div className="mt-3 flex items-center justify-between gap-2">
           <span className="flex items-center gap-3 text-xs text-neutral-500">
             {t.dueDate && <span>📅 {new Date(t.dueDate).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</span>}
@@ -275,6 +282,12 @@ function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean 
               <span className="inline-flex items-center gap-0.5" title={`${fileCount} ไฟล์แนบ`}>
                 <Paperclip size={12} />
                 {fileCount}
+              </span>
+            )}
+            {commentCount > 0 && (
+              <span className="inline-flex items-center gap-0.5" title={`${commentCount} ความคิดเห็น`}>
+                <MessageSquare size={12} />
+                {commentCount}
               </span>
             )}
           </span>
@@ -322,15 +335,51 @@ function CreateCardDialog({ status: initialStatus, groupId, groups, onClose }: {
   const [group, setGroup] = useState(groupId ?? "");
   const [due, setDue] = useState("");
   const [description, setDescription] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [comment, setComment] = useState("");
+  const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+  const MAX = 20 * 1024 * 1024;
+
+  function addFiles(list: FileList | File[]) {
+    const picked = [...list];
+    const big = picked.find((f) => f.size > MAX);
+    if (big) return setError(`“${big.name}” ใหญ่เกิน 20 MB`);
+    setError(null);
+    setFiles((fs) => [...fs, ...picked].slice(0, 10));
+  }
 
   function submit() {
     if (!title.trim()) return setError("กรุณาใส่ชื่อการ์ด");
     if (!groupId && !group) return setError("กรุณาเลือกกลุ่ม");
     setError(null);
     startTransition(async () => {
-      await createTask({ title, status, groupId: group || null, assigneeId: null, description, dueDate: due || null });
+      setStep("กำลังสร้างการ์ด…");
+      const res = await createTask({ title, status, groupId: group || null, assigneeId: null, description, dueDate: due || null });
+      if (!res?.id) {
+        setStep(null);
+        return setError("สร้างการ์ดไม่สำเร็จ");
+      }
+      if (files.length) {
+        setStep(`กำลังอัปโหลด ${files.length} ไฟล์…`);
+        const body = new FormData();
+        files.forEach((f) => body.append("files", f));
+        const up = await fetch(`/api/tasks/${res.id}/attachments`, { method: "POST", body });
+        if (!up.ok) {
+          const data = await up.json().catch(() => null);
+          setError(`สร้างการ์ดแล้ว แต่แนบไฟล์ไม่สำเร็จ: ${data?.error ?? "ลองแนบใหม่ในการ์ด"}`);
+        }
+      }
+      if (comment.trim()) {
+        setStep("กำลังบันทึกความคิดเห็น…");
+        await addComment(res.id, comment);
+      }
+      setStep(null);
+      router.refresh();
       onClose();
     });
   }
@@ -391,13 +440,68 @@ function CreateCardDialog({ status: initialStatus, groupId, groups, onClose }: {
           className="min-h-20 text-[15px] leading-relaxed placeholder:text-neutral-400"
         />
 
+        {/* Attach files now */}
+        <div
+          className="mt-4"
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            if (!e.dataTransfer.files.length) return;
+            e.preventDefault();
+            setDragOver(false);
+            addFiles(e.dataTransfer.files);
+          }}
+        >
+          <input ref={fileInput} type="file" multiple hidden onChange={(e) => e.target.files && addFiles(e.target.files)} />
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            className={`flex w-full items-center justify-center gap-2 rounded-xl border border-dashed px-3 py-2.5 text-sm transition ${
+              dragOver ? "border-brand-blue bg-brand-blue/5 text-brand-blue" : "border-neutral-300 text-neutral-500 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800/50"
+            }`}
+          >
+            <UploadCloud size={16} /> แนบไฟล์หรือรูป (ลากมาวางได้)
+          </button>
+          {files.length > 0 && (
+            <ul className="mt-2 space-y-1">
+              {files.map((f, i) => (
+                <li key={i} className="flex items-center gap-2 rounded-lg bg-neutral-50 px-3 py-1.5 text-sm dark:bg-neutral-800/50">
+                  <Paperclip size={14} className="shrink-0 text-neutral-400" />
+                  <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                  <span className="shrink-0 text-xs text-neutral-400">{formatBytes(f.size)}</span>
+                  <button type="button" onClick={() => setFiles((fs) => fs.filter((_, j) => j !== i))} aria-label={`เอา ${f.name} ออก`} className="rounded p-0.5 text-neutral-400 hover:text-red-600">
+                    <X size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {/* First comment */}
+        <div className="mt-3 flex items-start gap-2 rounded-xl border border-neutral-200 px-3 py-2 focus-within:border-brand-blue focus-within:ring-2 focus-within:ring-brand-blue/20 dark:border-neutral-700">
+          <MessageSquare size={16} className="mt-0.5 shrink-0 text-neutral-400" />
+          <AutoTextarea
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="เขียนความคิดเห็น (ไม่บังคับ)"
+            aria-label="ความคิดเห็น"
+            className="text-sm placeholder:text-neutral-400"
+          />
+        </div>
+
         {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
 
-        <div className="mt-5 flex justify-end gap-2">
+        <div className="mt-5 flex items-center justify-end gap-2">
+          {step && <span className="mr-auto text-xs text-neutral-500">{step}</span>}
           <button type="button" onClick={onClose} disabled={pending} className="btn-ghost">ยกเลิก</button>
           <button disabled={pending || !title.trim()} className="btn">
             {pending ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-            สร้างการ์ด
+            สร้างการ์ด{files.length ? ` · ${files.length} ไฟล์` : ""}
           </button>
         </div>
       </form>
@@ -433,7 +537,7 @@ function PropRow({ icon: Icon, label, children }: { icon: typeof Clock; label: s
  * Notion-style side peek: big editable title, a property table, free-form description and files.
  * Everything saves automatically (debounced) — no save button.
  */
-function TaskPeek({ task, onStatusChange, onClose }: { task: BoardTask; onStatusChange: (s: StatusKey) => void; onClose: () => void }) {
+function TaskPeek({ task, me, onStatusChange, onClose }: { task: BoardTask; me: BoardMe; onStatusChange: (s: StatusKey) => void; onClose: () => void }) {
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
   const [due, setDue] = useState(task.dueDate ? task.dueDate.slice(0, 10) : "");
@@ -593,6 +697,7 @@ function TaskPeek({ task, onStatusChange, onClose }: { task: BoardTask; onStatus
           />
 
           <Attachments taskId={task.id} attachments={task.attachments} />
+          <Comments taskId={task.id} comments={task.comments} me={me} />
         </div>
       </aside>
     </div>
