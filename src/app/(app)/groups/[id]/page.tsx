@@ -152,15 +152,15 @@ export default async function GroupPage({
           กระดานงาน
           <span className="rounded-full bg-neutral-100 px-1.5 text-xs tabular-nums text-neutral-500 dark:bg-neutral-800">{openTasks}</span>
         </Link>
-        <Link href={`/groups/${id}?tab=members`} aria-current={view === "members" ? "page" : undefined} className={tabClass(view === "members")}>
-          <Users size={16} />
-          สมาชิก
-          <span className="rounded-full bg-neutral-100 px-1.5 text-xs tabular-nums text-neutral-500 dark:bg-neutral-800">{members.length}</span>
-        </Link>
         <Link href={`/groups/${id}?tab=daily`} aria-current={view === "daily" ? "page" : undefined} className={tabClass(view === "daily")} title="วันนี้เขียนแล้วกี่คน">
           <NotebookPen size={16} />
           Daily
           <span className="rounded-full bg-neutral-100 px-1.5 text-xs tabular-nums text-neutral-500 dark:bg-neutral-800">{dailyToday}</span>
+        </Link>
+        <Link href={`/groups/${id}?tab=members`} aria-current={view === "members" ? "page" : undefined} className={tabClass(view === "members")}>
+          <Users size={16} />
+          สมาชิก
+          <span className="rounded-full bg-neutral-100 px-1.5 text-xs tabular-nums text-neutral-500 dark:bg-neutral-800">{members.length}</span>
         </Link>
       </nav>
 

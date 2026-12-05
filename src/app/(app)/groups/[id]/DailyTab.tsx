@@ -97,7 +97,7 @@ export async function DailyTab({
                 title={writers.length ? `${writers.length} คนเขียนแล้ว: ${writers.map((w) => w.name).join(", ")}` : undefined}
                 className={`flex aspect-square min-h-14 min-w-0 flex-col overflow-hidden rounded-xl p-1.5 text-left transition sm:aspect-[4/3] ${
                   selected
-                    ? "bg-brand-navy text-white dark:bg-white dark:text-neutral-900"
+                    ? "bg-brand-blue/10 text-brand-blue ring-2 ring-brand-blue dark:bg-brand-blue/20 dark:text-blue-300"
                     : writers.length
                       ? "bg-brand-blue/[0.07] hover:bg-brand-blue/[0.12]"
                       : "hover:bg-neutral-100 dark:hover:bg-neutral-800"
@@ -105,13 +105,13 @@ export async function DailyTab({
                   isToday && !selected ? "ring-1 ring-brand-blue" : ""
                 }`}
               >
-                <span className={`text-xs ${isToday ? "font-bold" : "font-medium"}`}>{c.day}</span>
+                <span className={`text-xs ${isToday || selected ? "font-bold" : "font-medium"}`}>{c.day}</span>
                 {writers.length > 0 && (
                   // Two faces + a count, clipped to the cell so busy days never spill into neighbours.
                   <span className="mt-auto flex min-w-0 items-center overflow-hidden">
                     <span className="flex shrink-0 -space-x-1.5">
                       {writers.slice(0, 2).map((w) => (
-                        <span key={w.id} className={`rounded-full ring-2 ${selected ? "ring-brand-navy dark:ring-white" : "ring-white dark:ring-neutral-900"}`}>
+                        <span key={w.id} className="rounded-full ring-2 ring-white dark:ring-neutral-900">
                           <Avatar name={w.name} src={avatarUrl(w.avatarKey)} size="sm" />
                         </span>
                       ))}
