@@ -17,12 +17,11 @@ import {
   Users,
   UsersRound,
   X,
-  type LucideIcon, ListTodo, Search } from "lucide-react";
+  type LucideIcon, ListTodo } from "lucide-react";
 import { logout } from "@/app/actions";
 import { SIDEBAR_COOKIE, groupColor } from "@/lib/ui";
 import { Avatar } from "./Avatar";
 import { ProfileDialog } from "./ProfileDialog";
-import { CommandPalette, isMac } from "./CommandPalette";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { Logo } from "./Logo";
 
@@ -61,9 +60,6 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobi
     { href: "/groups", label: "กลุ่มวิจัย", icon: UsersRound },
     ...(isAdmin ? [{ href: "/users", label: "ผู้ใช้", icon: Users }] : []),
   ];
-  // ⌘K on Mac, Ctrl K elsewhere (decided after mount to avoid a hydration mismatch).
-  const [shortcut, setShortcut] = useState("Ctrl K");
-  useEffect(() => setShortcut(isMac() ? "⌘K" : "Ctrl K"), []);
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 
   // On mobile the drawer is always expanded.
@@ -90,30 +86,6 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobi
           aria-label="ปิดเมนู"
         >
           <X size={18} />
-        </button>
-      </div>
-
-      {/* Search (⌘K) */}
-      <div className="px-3">
-        <button
-          type="button"
-          onClick={() => {
-            setMobileOpen(false);
-            window.dispatchEvent(new Event("open-search"));
-          }}
-          title={mini ? "ค้นหา (⌘K)" : undefined}
-          aria-label="ค้นหา"
-          className={`flex h-9 w-full items-center gap-3 rounded-xl text-sm text-neutral-500 transition hover:bg-neutral-200/60 hover:text-neutral-900 dark:hover:bg-neutral-800/70 dark:hover:text-neutral-100 ${
-            mini ? "justify-center" : "border border-neutral-200 bg-white px-3 dark:border-neutral-800 dark:bg-neutral-900"
-          }`}
-        >
-          <Search size={16} className="shrink-0" />
-          {!mini && (
-            <>
-              <span className="flex-1 text-left">ค้นหา</span>
-              <kbd className="rounded border border-neutral-200 px-1 text-[10px] text-neutral-400 dark:border-neutral-700">{shortcut}</kbd>
-            </>
-          )}
         </button>
       </div>
 
@@ -245,7 +217,6 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobi
       >
         {content(collapsed)}
       </aside>
-      <CommandPalette />
     </>
   );
 }
