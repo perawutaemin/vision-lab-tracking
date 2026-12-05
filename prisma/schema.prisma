@@ -68,6 +68,9 @@ model Attachment {
   mimeType     String
   size         Int
   storageKey   String   @unique // file name on disk (UUID), never derived from user input
+  /// Set when the file belongs to a comment (shown in the comment, not in the card's attachments).
+  commentId    String?
+  comment      Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
   uploadedById String?
   uploadedBy   User?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
   createdAt    DateTime @default(now())
@@ -126,6 +129,7 @@ model Comment {
   userId    String?
   user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   content   String
+  attachments Attachment[]
   createdAt DateTime @default(now())
 
   @@index([taskId, createdAt])

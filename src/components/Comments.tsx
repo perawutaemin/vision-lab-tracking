@@ -1,40 +1,105 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, MessageSquare, Send, Trash2 } from "lucide-react";
+import { Download, File as FileIcon, Loader2, MessageSquare, Paperclip, Send, Trash2, X } from "lucide-react";
 import { addComment, deleteComment } from "@/app/actions";
 import { relativeTime } from "@/lib/ui";
+import { attachmentUrl, formatBytes, isPreviewableImage } from "./Attachments";
 import { Avatar } from "./Avatar";
+
+type CommentFile = { id: string; filename: string; mimeType: string; size: number };
 
 export type CommentInfo = {
   id: string;
   content: string;
   createdAt: string;
   user: { id: string; name: string; avatarKey: string | null } | null;
+  attachments: CommentFile[];
 };
 
 const avatarSrc = (key: string | null | undefined) => (key ? `/api/avatars/${key}` : null);
+const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_FILES = 10;
 
-/** Comment thread on a card: list + composer. */
+function CommentFiles({ files }: { files: CommentFile[] }) {
+  if (files.length === 0) return null;
+  const images = files.filter(isPreviewableImage);
+  const others = files.filter((f) => !isPreviewableImage(f));
+  return (
+    <div className="mt-1.5 space-y-1.5">
+      {images.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {images.map((f) => (
+            <a key={f.id} href={attachmentUrl(f.id)} target="_blank" rel="noreferrer" title={f.filename} className="block overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-700">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={attachmentUrl(f.id)} alt={f.filename} loading="lazy" className="h-24 max-w-[12rem] object-cover transition hover:opacity-90" />
+            </a>
+          ))}
+        </div>
+      )}
+      {others.map((f) => (
+        <a
+          key={f.id}
+          href={attachmentUrl(f.id, true)}
+          className="flex max-w-sm items-center gap-2 rounded-lg border border-neutral-200 px-2.5 py-1.5 text-sm transition hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800/60"
+        >
+          <FileIcon size={15} className="shrink-0 text-neutral-400" />
+          <span className="min-w-0 flex-1 truncate">{f.filename}</span>
+          <span className="shrink-0 text-xs text-neutral-400">{formatBytes(f.size)}</span>
+          <Download size={14} className="shrink-0 text-neutral-400" />
+        </a>
+      ))}
+    </div>
+  );
+}
+
+/** Comment thread on a card: list + composer (text, files, pasted screenshots). */
 export function Comments({ taskId, comments, me }: { taskId: string; comments: CommentInfo[]; me: { id: string; name: string; avatarKey: string | null; isAdmin: boolean } }) {
   const router = useRouter();
   const [text, setText] = useState("");
+  const [files, setFiles] = useState<File[]>([]);
+  const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [deleting, setDeleting] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  // One preview URL per picked image, released when the list changes.
+  const previews = useMemo(() => files.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : null)), [files]);
+  useEffect(() => () => previews.forEach((u) => u && URL.revokeObjectURL(u)), [previews]);
+
+  function addFiles(list: FileList | File[]) {
+    const picked = [...list].filter((f) => f.size > 0);
+    const big = picked.find((f) => f.size > MAX_BYTES);
+    if (big) return setError(`“${big.name}” ใหญ่เกิน 20 MB`);
+    setError(null);
+    setFiles((fs) => [...fs, ...picked].slice(0, MAX_FILES));
+  }
 
   function send() {
     const content = text.trim();
-    if (!content) return;
+    if (!content && files.length === 0) return;
     setError(null);
     startTransition(async () => {
-      const res = await addComment(taskId, content);
+      const res = await addComment(taskId, content, files.length > 0);
       if (!res.ok) return setError(res.error);
+      if (files.length) {
+        const body = new FormData();
+        body.append("commentId", res.id);
+        files.forEach((f) => body.append("files", f));
+        const up = await fetch(`/api/tasks/${taskId}/attachments`, { method: "POST", body });
+        if (!up.ok) {
+          const data = await up.json().catch(() => null);
+          setError(`ส่งความคิดเห็นแล้ว แต่แนบไฟล์ไม่สำเร็จ: ${data?.error ?? "ลองใหม่"}`);
+        }
+      }
       setText("");
+      setFiles([]);
       router.refresh();
     });
   }
+
+  const canSend = (text.trim().length > 0 || files.length > 0) && !pending;
 
   return (
     <section className="mt-6">
@@ -73,16 +138,34 @@ export function Comments({ taskId, comments, me }: { taskId: string; comments: C
                     </button>
                   )}
                 </p>
-                <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">{c.content}</p>
+                {c.content && <p className="mt-0.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">{c.content}</p>}
+                <CommentFiles files={c.attachments} />
               </div>
             </li>
           );
         })}
       </ul>
 
+      {/* Composer */}
       <div className="mt-3 flex items-start gap-2.5">
         <Avatar name={me.name} src={avatarSrc(me.avatarKey)} size="sm" />
-        <div className="min-w-0 flex-1 rounded-xl border border-neutral-200 focus-within:border-brand-blue focus-within:ring-2 focus-within:ring-brand-blue/20 dark:border-neutral-700">
+        <div
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes("Files")) return;
+            e.preventDefault();
+            setDragOver(true);
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            if (!e.dataTransfer.files.length) return;
+            e.preventDefault();
+            setDragOver(false);
+            addFiles(e.dataTransfer.files);
+          }}
+          className={`min-w-0 flex-1 rounded-xl border transition focus-within:border-brand-blue focus-within:ring-2 focus-within:ring-brand-blue/20 ${
+            dragOver ? "border-brand-blue bg-brand-blue/5" : "border-neutral-200 dark:border-neutral-700"
+          }`}
+        >
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -92,19 +175,49 @@ export function Comments({ taskId, comments, me }: { taskId: string; comments: C
                 send();
               }
             }}
+            onPaste={(e) => {
+              // Paste screenshots / copied files straight into the comment.
+              const pasted = [...e.clipboardData.files];
+              if (pasted.length) {
+                e.preventDefault();
+                addFiles(pasted.map((f, i) => (f.name && f.name !== "image.png" ? f : new File([f], `รูปที่วาง-${Date.now()}-${i + 1}.png`, { type: f.type }))));
+              }
+            }}
             rows={1}
             maxLength={3000}
-            placeholder="เขียนความคิดเห็น… (Enter ส่ง · Shift+Enter ขึ้นบรรทัด)"
+            placeholder="เขียนความคิดเห็น… วางรูปหรือลากไฟล์มาได้"
             className="block max-h-40 min-h-9 w-full resize-y bg-transparent px-3 py-2 text-sm outline-none placeholder:text-neutral-400"
           />
-          {text.trim() && (
-            <div className="flex justify-end px-2 pb-2">
-              <button type="button" onClick={send} disabled={pending} className="btn h-7 px-3 text-xs">
-                {pending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-                ส่ง
-              </button>
-            </div>
+
+          {files.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5 px-2 pb-1">
+              {files.map((f, i) => (
+                <li key={i} className="flex max-w-[14rem] items-center gap-1.5 rounded-lg bg-neutral-100 py-1 pl-1 pr-1.5 text-xs dark:bg-neutral-800">
+                  {previews[i] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={previews[i]!} alt="" className="h-7 w-7 rounded object-cover" />
+                  ) : (
+                    <FileIcon size={14} className="ml-1 text-neutral-400" />
+                  )}
+                  <span className="min-w-0 truncate">{f.name}</span>
+                  <button type="button" onClick={() => setFiles((fs) => fs.filter((_, j) => j !== i))} aria-label={`เอา ${f.name} ออก`} className="rounded p-0.5 text-neutral-400 hover:text-red-600">
+                    <X size={12} />
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
+
+          <div className="flex items-center justify-between px-1.5 pb-1.5">
+            <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
+            <button type="button" onClick={() => fileInput.current?.click()} title="แนบไฟล์หรือรูป" aria-label="แนบไฟล์หรือรูป" className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200">
+              <Paperclip size={16} />
+            </button>
+            <button type="button" onClick={send} disabled={!canSend} className="btn h-7 px-3 text-xs disabled:opacity-40">
+              {pending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+              ส่ง
+            </button>
+          </div>
         </div>
       </div>
       {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}

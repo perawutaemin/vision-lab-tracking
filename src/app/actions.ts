@@ -224,13 +224,14 @@ export async function createTask(input: {
 
 // ---------- Comments (anyone in the card's group) ----------
 
-export async function addComment(taskId: string, content: string): Promise<ActionResult> {
+/** `withFiles`: the client uploads files to this comment right after, so empty text is fine. */
+export async function addComment(taskId: string, content: string, withFiles = false): Promise<ActionResult> {
   const me = await requireUser();
   const task = await prisma.task.findUnique({ where: { id: taskId }, select: { title: true, groupId: true } });
   if (!task) return { ok: false, error: "ไม่พบการ์ด" };
   await assertGroup(me, task.groupId, canUseBoard);
   const text = content.trim();
-  if (!text) return { ok: false, error: "พิมพ์ความคิดเห็นก่อน" };
+  if (!text && !withFiles) return { ok: false, error: "พิมพ์ความคิดเห็นหรือแนบไฟล์ก่อน" };
   if (text.length > 3000) return { ok: false, error: "ยาวเกิน 3,000 ตัวอักษร" };
   const c = await prisma.comment.create({ data: { taskId, userId: me.id, content: text } });
   await logActivity(me.id, "comment.created", `แสดงความคิดเห็นในการ์ด ${q(task.title)}`, groupHref(task.groupId), task.groupId);
@@ -241,10 +242,11 @@ export async function addComment(taskId: string, content: string): Promise<Actio
 /** Delete a comment: its author, or a ผู้ดูแลหลัก. */
 export async function deleteComment(id: string) {
   const me = await requireUser();
-  const c = await prisma.comment.findUnique({ where: { id }, select: { userId: true } });
+  const c = await prisma.comment.findUnique({ where: { id }, select: { userId: true, attachments: { select: { storageKey: true } } } });
   if (!c) return;
   if (c.userId !== me.id && !isMainAdmin(me)) throw new Forbidden("ลบได้เฉพาะความคิดเห็นของตัวเอง");
-  await prisma.comment.delete({ where: { id } });
+  await prisma.comment.delete({ where: { id } }); // cascades its attachment rows
+  await removeFiles(c.attachments.map((a) => a.storageKey));
   done();
 }
 

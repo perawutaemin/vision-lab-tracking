@@ -13,9 +13,16 @@ export async function getBoardData(where: Prisma.TaskWhereInput = {}) {
         createdBy: { select: { id: true, name: true, avatarKey: true } },
         comments: {
           orderBy: { createdAt: "asc" },
-          select: { id: true, content: true, createdAt: true, user: { select: { id: true, name: true, avatarKey: true } } },
+          select: {
+            id: true,
+            content: true,
+            createdAt: true,
+            user: { select: { id: true, name: true, avatarKey: true } },
+            attachments: { orderBy: { createdAt: "asc" }, select: { id: true, filename: true, mimeType: true, size: true } },
+          },
         },
         attachments: {
+          where: { commentId: null }, // comment files are shown inside their comment
           orderBy: { createdAt: "asc" },
           select: { id: true, filename: true, mimeType: true, size: true, createdAt: true, uploadedBy: { select: { name: true } } },
         },
