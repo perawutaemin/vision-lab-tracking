@@ -29,3 +29,9 @@ body { @apply bg-white text-neutral-900 antialiased dark:bg-neutral-900 dark:tex
   to { opacity: 1; transform: none; }
 }
 .animate-in { animation: pop-in 120ms ease-out; }
+
+@keyframes peek-in {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.peek-in { animation: peek-in 160ms ease-out; }

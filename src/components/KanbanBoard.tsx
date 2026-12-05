@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createTask, deleteTask, moveTask, updateTask } from "@/app/actions";
 import { STATUSES, avatarUrl, groupColor, type StatusKey } from "@/lib/ui";
-import { Paperclip } from "lucide-react";
+import { CalendarDays, CircleDot, Clock, Loader2, MoreHorizontal, Paperclip, Plus, Trash2, User, Users, X } from "lucide-react";
 import { Attachments, attachmentUrl, isPreviewableImage, type AttachmentInfo } from "./Attachments";
 import { Avatar } from "./Avatar";
 import { Select, type SelectOption } from "./Select";
@@ -49,6 +49,7 @@ export function KanbanBoard({ tasks: initial, groups, groupId }: Props) {
   const [tasks, setTasks] = useState(initial);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [addingIn, setAddingIn] = useState<StatusKey | null>(null);
   const editing = editingId ? (tasks.find((t) => t.id === editingId) ?? null) : null;
   const [, startTransition] = useTransition();
   const tasksRef = useRef(tasks);
@@ -70,6 +71,14 @@ export function KanbanBoard({ tasks: initial, groups, groupId }: Props) {
       prev === undefined && next === undefined ? 1 : prev === undefined ? next! - 1 : next === undefined ? prev + 1 : (prev + next) / 2;
     const current = tasksRef.current.find((t) => t.id === id);
     if (current && current.status === status && current.position === position) return;
+    setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status, position } : t)));
+    startTransition(() => moveTask(id, status, position));
+  }
+
+  /** Change status from the card panel: put it at the end of the target column. */
+  function setStatus(id: string, status: StatusKey) {
+    const col = column(tasksRef.current, status).filter((t) => t.id !== id);
+    const position = (col[col.length - 1]?.position ?? 0) + 1;
     setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status, position } : t)));
     startTransition(() => moveTask(id, status, position));
   }
@@ -168,10 +177,19 @@ export function KanbanBoard({ tasks: initial, groups, groupId }: Props) {
                 isOver ? "ring-2 ring-blue-400/60" : ""
               }`}
             >
-              <header className="flex items-center gap-2 px-2 py-2">
+              <header className="group/col flex items-center gap-2 px-2 py-2">
                 <span className={`h-2 w-2 rounded-full ${s.dot}`} />
                 <h2 className="text-sm font-medium">{s.label}</h2>
                 <span className="text-xs text-neutral-500">{items.length}</span>
+                <button
+                  type="button"
+                  onClick={() => setAddingIn(s.key)}
+                  aria-label={`เพิ่มการ์ดใน ${s.label}`}
+                  title="เพิ่มการ์ด"
+                  className="ml-auto rounded-md p-1 text-neutral-400 opacity-0 transition hover:bg-neutral-200 hover:text-neutral-700 focus:opacity-100 group-hover/col:opacity-100 dark:hover:bg-neutral-700 dark:hover:text-neutral-200"
+                >
+                  <Plus size={15} />
+                </button>
               </header>
 
               <div className="flex min-h-12 flex-col gap-2">
@@ -199,7 +217,13 @@ export function KanbanBoard({ tasks: initial, groups, groupId }: Props) {
                 {isOver && drag?.beforeId === null && indicator}
               </div>
 
-              <AddCard status={s.key} groupId={groupId} groups={groups} />
+              <AddCard
+                status={s.key}
+                groupId={groupId}
+                groups={groups}
+                open={addingIn === s.key}
+                onOpenChange={(o) => setAddingIn(o ? s.key : null)}
+              />
             </section>
           );
         })}
@@ -215,7 +239,7 @@ export function KanbanBoard({ tasks: initial, groups, groupId }: Props) {
       )}
 
       {editing && (
-        <TaskDialog key={editing.id} task={editing} groups={groups} lockGroup={!!groupId} onClose={() => setEditingId(null)} />
+        <TaskPeek key={editing.id} task={editing} onStatusChange={(st) => setStatus(editing.id, st)} onClose={() => setEditingId(null)} />
       )}
     </>
   );
@@ -264,128 +288,283 @@ function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean 
   );
 }
 
-function AddCard({ status, groupId, groups }: { status: StatusKey; groupId?: string; groups: Option[] }) {
-  const [open, setOpen] = useState(false);
+/**
+ * Notion-style quick add: an empty card you type into. Enter creates it and leaves a fresh one for
+ * the next card; Esc (or clicking away with nothing typed) closes.
+ */
+function AddCard({
+  status,
+  groupId,
+  groups,
+  open,
+  onOpenChange,
+}: {
+  status: StatusKey;
+  groupId?: string;
+  groups: Option[];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const [title, setTitle] = useState("");
   const [group, setGroup] = useState(groupId ?? "");
   const [pending, startTransition] = useTransition();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (open) requestAnimationFrame(() => inputRef.current?.focus());
+  }, [open]);
+
+  function create(keepOpen: boolean) {
+    const text = title.trim();
+    if (!text) return onOpenChange(keepOpen);
+    setTitle("");
+    startTransition(async () => {
+      await createTask({ title: text, status, groupId: group || null, assigneeId: null });
+    });
+    if (keepOpen) requestAnimationFrame(() => inputRef.current?.focus());
+    else onOpenChange(false);
+  }
 
   if (!open)
     return (
-      <button onClick={() => setOpen(true)} className="mt-2 rounded-lg px-2 py-2 text-left text-sm text-neutral-500 hover:bg-neutral-200/70 dark:hover:bg-neutral-700/50">
-        ＋ เพิ่มการ์ด
+      <button
+        onClick={() => onOpenChange(true)}
+        className="mt-2 flex items-center gap-1.5 rounded-lg px-2 py-2 text-left text-sm text-neutral-500 transition hover:bg-neutral-200/70 hover:text-neutral-800 dark:hover:bg-neutral-700/50 dark:hover:text-neutral-200"
+      >
+        <Plus size={15} /> เพิ่มการ์ด
       </button>
     );
 
   return (
-    <form
-      className="mt-2 space-y-2 rounded-xl bg-white p-2 dark:bg-neutral-900"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!title.trim()) return;
-        startTransition(async () => {
-          await createTask({ title, status, groupId: group || null, assigneeId: null });
-          setTitle("");
-          setOpen(false);
-        });
-      }}
-    >
-      <textarea autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="ชื่องาน…" rows={2} className="input resize-none" />
+    <div className="mt-2 rounded-xl border border-neutral-200 bg-white p-3 shadow-sm ring-2 ring-brand-blue/30 dark:border-neutral-700 dark:bg-neutral-900">
+      <textarea
+        ref={inputRef}
+        value={title}
+        rows={1}
+        onChange={(e) => {
+          setTitle(e.target.value);
+          e.target.style.height = "auto";
+          e.target.style.height = `${e.target.scrollHeight}px`;
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            create(true);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            setTitle("");
+            onOpenChange(false);
+          }
+        }}
+        onBlur={(e) => {
+          // Clicking the group picker shouldn't close the card.
+          if (e.relatedTarget && e.currentTarget.parentElement?.contains(e.relatedTarget as Node)) return;
+          create(false);
+        }}
+        placeholder="พิมพ์ชื่อการ์ด…"
+        className="block w-full resize-none overflow-hidden bg-transparent text-sm leading-snug outline-none placeholder:text-neutral-400"
+      />
       {!groupId && (
-        <Select
-          value={group}
-          onChange={setGroup}
-          placeholder="เลือกกลุ่ม"
-          options={groupOptions(groups)}
-        />
+        <Select value={group} onChange={setGroup} placeholder="เลือกกลุ่ม" options={groupOptions(groups)} className="mt-2" />
       )}
-      <div className="flex gap-2">
-        <button disabled={pending} className="btn py-1.5">เพิ่ม</button>
-        <button type="button" onClick={() => setOpen(false)} className="rounded-full px-3 text-sm text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800">
-          ยกเลิก
-        </button>
-      </div>
-    </form>
+      <p className="mt-2 flex items-center justify-between text-[11px] text-neutral-400">
+        <span>Enter เพื่อเพิ่ม · Esc เพื่อปิด</span>
+        {pending && <Loader2 size={12} className="animate-spin" />}
+      </p>
+    </div>
   );
 }
 
-function TaskDialog({ task, groups, lockGroup, onClose }: { task: BoardTask; groups: Option[]; lockGroup: boolean; onClose: () => void }) {
+/** Auto-growing borderless textarea. */
+function AutoTextarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [props.value]);
+  return <textarea ref={ref} rows={1} {...props} className={`block w-full resize-none overflow-hidden bg-transparent outline-none ${props.className ?? ""}`} />;
+}
+
+function PropRow({ icon: Icon, label, children }: { icon: typeof Clock; label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-9 items-center gap-2 text-sm">
+      <span className="flex w-32 shrink-0 items-center gap-2 text-neutral-500">
+        <Icon size={15} />
+        {label}
+      </span>
+      <div className="min-w-0 flex-1">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Notion-style side peek: big editable title, a property table, free-form description and files.
+ * Everything saves automatically (debounced) — no save button.
+ */
+function TaskPeek({ task, onStatusChange, onClose }: { task: BoardTask; onStatusChange: (s: StatusKey) => void; onClose: () => void }) {
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
-  const [group, setGroup] = useState(task.groupId ?? "");
   const [due, setDue] = useState(task.dueDate ? task.dueDate.slice(0, 10) : "");
-  const [pending, startTransition] = useTransition();
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [menu, setMenu] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [, startTransition] = useTransition();
+  const first = useRef(true);
+  const latest = useRef({ title, description, due });
+  latest.current = { title, description, due };
+
+  const save = useRef(async () => {
+    const { title, description, due } = latest.current;
+    if (!title.trim()) return;
+    setSaveState("saving");
+    await updateTask(task.id, { title, description, groupId: task.groupId, assigneeId: task.assigneeId, dueDate: due || null });
+    setSaveState("saved");
+  }).current;
+
+  // Debounced autosave whenever a field changes.
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setSaveState("saving");
+    const t = window.setTimeout(() => void save(), 700);
+    return () => window.clearTimeout(t);
+  }, [title, description, due, save]);
+
+  function close() {
+    const changed = title !== task.title || description !== (task.description ?? "") || due !== (task.dueDate?.slice(0, 10) ?? "");
+    if (changed && title.trim()) void save();
+    onClose();
+  }
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  });
 
+  const status = STATUSES.find((st) => st.key === task.status);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" onClick={onClose}>
-      <div className="card max-h-[92dvh] w-full max-w-2xl overflow-y-auto p-5 shadow-xl sm:p-6" onClick={(e) => e.stopPropagation()}>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} className="w-full bg-transparent text-lg font-semibold outline-none" />
-        <p className="mt-1 text-xs text-neutral-500">
-          สร้างเมื่อ {new Date(task.createdAt).toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
-        </p>
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="รายละเอียด…"
-          rows={4}
-          className="input mt-3 resize-none"
-        />
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          <label className="text-xs text-neutral-500">
-            กลุ่ม
-            <Select disabled={lockGroup} value={group} onChange={setGroup} className="mt-1" options={groupOptions(groups)} />
-          </label>
-          <div className="text-xs text-neutral-500">
-            ผู้สร้างการ์ด
-            <div className="mt-1 flex h-9 items-center gap-2 rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-sm text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-200">
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={task.title}>
+      <div className="absolute inset-0 bg-black/20 backdrop-blur-[1px]" onClick={close} />
+      <aside className="peek-in absolute inset-y-0 right-0 flex w-full max-w-[640px] flex-col bg-white shadow-2xl dark:bg-neutral-900">
+        {/* Top bar */}
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-neutral-100 px-4 text-xs text-neutral-500 dark:border-neutral-800">
+          {task.group && (
+            <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium ${groupColor(task.group.color).chip}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${groupColor(task.group.color).dot}`} />
+              {task.group.name}
+            </span>
+          )}
+          <span className="ml-auto">{saveState === "saving" ? "กำลังบันทึก…" : saveState === "saved" ? "บันทึกแล้ว" : ""}</span>
+          <div className="relative">
+            <button type="button" onClick={() => setMenu((m) => !m)} aria-label="เมนู" className="rounded-lg p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+              <MoreHorizontal size={18} />
+            </button>
+            {menu && (
+              <div className="absolute right-0 top-full z-10 mt-1 w-48 rounded-xl border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+                {confirmDelete ? (
+                  <button
+                    type="button"
+                    onClick={() => startTransition(async () => { await deleteTask(task.id); onClose(); })}
+                    className="flex w-full items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700"
+                  >
+                    <Trash2 size={15} /> ยืนยันลบการ์ด
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => setConfirmDelete(true)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10">
+                    <Trash2 size={15} /> ลบการ์ด
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <button type="button" onClick={close} aria-label="ปิด" className="rounded-lg p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 pb-10 pt-8 sm:px-10">
+          <AutoTextarea
+            value={title}
+            onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))}
+            onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+            onBlur={() => !title.trim() && setTitle(task.title)}
+            placeholder="ไม่มีชื่อ"
+            aria-label="ชื่อการ์ด"
+            className="text-2xl font-bold leading-tight placeholder:text-neutral-300 sm:text-3xl"
+          />
+
+          {/* Properties */}
+          <div className="mt-5 space-y-0.5">
+            <PropRow icon={CircleDot} label="สถานะ">
+              <Select
+                value={task.status}
+                onChange={(v) => onStatusChange(v as StatusKey)}
+                searchable={false}
+                className="w-44"
+                aria-label="สถานะ"
+                options={STATUSES.map((st) => ({ value: st.key, label: st.label, dot: st.dot }))}
+              />
+            </PropRow>
+            {task.group && (
+              <PropRow icon={Users} label="กลุ่ม">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className={`h-2 w-2 rounded-full ${groupColor(task.group.color).dot}`} />
+                  {task.group.name}
+                </span>
+              </PropRow>
+            )}
+            <PropRow icon={User} label="ผู้สร้าง">
               {task.createdBy ? (
-                <>
+                <span className="inline-flex items-center gap-2">
                   <Avatar name={task.createdBy.name} src={avatarUrl(task.createdBy.avatarKey)} size="sm" />
-                  <span className="truncate">{task.createdBy.name}</span>
-                </>
+                  {task.createdBy.name}
+                </span>
               ) : (
                 <span className="text-neutral-400">ไม่ทราบ</span>
               )}
-            </div>
+            </PropRow>
+            <PropRow icon={Clock} label="สร้างเมื่อ">
+              <span className="text-neutral-700 dark:text-neutral-300">
+                {new Date(task.createdAt).toLocaleString("th-TH", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+              </span>
+            </PropRow>
+            <PropRow icon={CalendarDays} label="กำหนดส่ง">
+              <span className="inline-flex items-center gap-2">
+                <input
+                  type="date"
+                  value={due}
+                  onChange={(e) => setDue(e.target.value)}
+                  className="rounded-lg bg-transparent px-2 py-1 text-sm outline-none hover:bg-neutral-100 focus:bg-neutral-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800"
+                />
+                {due && (
+                  <button type="button" onClick={() => setDue("")} className="text-xs text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200">
+                    ล้าง
+                  </button>
+                )}
+              </span>
+            </PropRow>
+            {status && <span className="sr-only">สถานะปัจจุบัน {status.label}</span>}
           </div>
-          <label className="text-xs text-neutral-500">
-            กำหนดส่ง
-            <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="input mt-1" />
-          </label>
+
+          <hr className="my-6 border-neutral-100 dark:border-neutral-800" />
+
+          <AutoTextarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="เขียนรายละเอียด หมายเหตุ ลิงก์ หรือ checklist…"
+            aria-label="รายละเอียด"
+            className="min-h-24 text-[15px] leading-relaxed text-neutral-800 placeholder:text-neutral-400 dark:text-neutral-200"
+          />
+
+          <Attachments taskId={task.id} attachments={task.attachments} />
         </div>
-        <Attachments taskId={task.id} attachments={task.attachments} />
-        <div className="mt-5 flex items-center justify-between">
-          <button
-            disabled={pending}
-            onClick={() => startTransition(async () => { await deleteTask(task.id); onClose(); })}
-            className="rounded-full px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10"
-          >
-            ลบการ์ด
-          </button>
-          <div className="flex gap-2">
-            <button onClick={onClose} className="btn-ghost">ยกเลิก</button>
-            <button
-              disabled={pending || !title.trim()}
-              onClick={() =>
-                startTransition(async () => {
-                  await updateTask(task.id, { title, description, groupId: group || null, assigneeId: task.assigneeId, dueDate: due || null });
-                  onClose();
-                })
-              }
-              className="btn"
-            >
-              บันทึก
-            </button>
-          </div>
-        </div>
-      </div>
+      </aside>
     </div>
   );
 }
