@@ -36,10 +36,10 @@ async function load(userId: string, ids: string[] | "all", done: boolean) {
   });
 }
 
-const COLUMNS: { key: "overdue" | "soon" | "later"; label: string; hint: string; tone: string; empty: string }[] = [
-  { key: "overdue", label: "เลยกำหนด", hint: "", tone: "text-red-600 dark:text-red-400", empty: "ไม่มีงานเลยกำหนด 🎉" },
-  { key: "soon", label: "ใกล้กำหนด", hint: "ภายใน 7 วัน", tone: "text-amber-700 dark:text-amber-400", empty: "ไม่มีงานใกล้กำหนด" },
-  { key: "later", label: "ภายหลัง", hint: "รวมที่ไม่มีกำหนดส่ง", tone: "", empty: "ไม่มีงาน" },
+const COLUMNS: { key: "overdue" | "soon" | "later"; label: string; hint: string; tone: string }[] = [
+  { key: "overdue", label: "เลยกำหนด", hint: "", tone: "text-red-600 dark:text-red-400" },
+  { key: "soon", label: "ใกล้กำหนด", hint: "ภายใน 7 วัน", tone: "text-amber-700 dark:text-amber-400" },
+  { key: "later", label: "ภายหลัง", hint: "รวมที่ไม่มีกำหนดส่ง", tone: "" },
 ];
 
 function TaskRow({ t, today }: { t: Row; today: string }) {
@@ -92,6 +92,8 @@ export default async function MyTasksPage() {
     return k === "overdue" ? "overdue" : k === "today" || k === "tomorrow" || k === "soon" ? "soon" : "later";
   };
   const overdue = open.filter((t) => bucket(t) === "overdue").length;
+  // Only columns that have something in them.
+  const shown = COLUMNS.map((col) => ({ col, rows: open.filter((t) => bucket(t) === col.key) })).filter((c) => c.rows.length > 0);
 
   return (
     <>
@@ -107,9 +109,8 @@ export default async function MyTasksPage() {
           <p className="text-sm text-neutral-500">เมื่อมีคนใส่ชื่อคุณเป็นผู้รับผิดชอบการ์ด งานจะขึ้นที่นี่</p>
         </div>
       ) : (
-        <div className="grid items-start gap-4 lg:grid-cols-3">
-          {COLUMNS.map((col) => {
-            const rows = open.filter((t) => bucket(t) === col.key);
+        <div className={`grid items-start gap-4 ${shown.length === 3 ? "lg:grid-cols-3" : shown.length === 2 ? "lg:grid-cols-2" : ""}`}>
+          {shown.map(({ col, rows }) => {
             return (
               <section key={col.key} className="card flex flex-col p-2">
                 <h2 className={`flex items-baseline gap-2 px-3 pb-2 pt-2 text-sm font-semibold ${col.tone}`}>
@@ -117,15 +118,11 @@ export default async function MyTasksPage() {
                   <span className="text-xs font-normal text-neutral-400">{rows.length}</span>
                   {col.hint && <span className="ml-auto text-[11px] font-normal text-neutral-400">{col.hint}</span>}
                 </h2>
-                {rows.length ? (
-                  <ul className="lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
-                    {rows.map((t) => (
-                      <TaskRow key={t.id} t={t} today={today} />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="px-3 pb-4 pt-2 text-sm text-neutral-400">{col.empty}</p>
-                )}
+                <ul className="lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
+                  {rows.map((t) => (
+                    <TaskRow key={t.id} t={t} today={today} />
+                  ))}
+                </ul>
               </section>
             );
           })}
