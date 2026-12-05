@@ -11,7 +11,16 @@ import { avatarUrl, groupBadge, groupColor, type BadgeRole } from "@/lib/ui";
 
 const ROLE_ORDER: Record<string, number> = { LEAD: 0, DEPUTY: 1, MEMBER: 2 };
 
-export default async function GroupsPage() {
+const FILTERS = [
+  { key: "active", label: "กำลังดำเนินการ" },
+  { key: "closed", label: "ปิดแล้ว" },
+  { key: "all", label: "ทั้งหมด" },
+] as const;
+type FilterKey = (typeof FILTERS)[number]["key"];
+
+export default async function GroupsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  const { status: statusParam } = await searchParams;
+  const status: FilterKey = FILTERS.some((f) => f.key === statusParam) ? (statusParam as FilterKey) : "active";
   const me = await requireUser();
   const [groups, candidates, mainAdmins] = await Promise.all([
     prisma.group.findMany({
@@ -109,18 +118,43 @@ export default async function GroupsPage() {
         </div>
       ) : (
         <>
-          {active.length > 0 ? (
-            <div className="grid gap-3 md:grid-cols-2">{active.map(renderCard)}</div>
-          ) : (
-            <p className="card px-6 py-10 text-center text-sm text-neutral-500">ไม่มีโปรเจ็คที่กำลังดำเนินการ</p>
-          )}
-          {closedList.length > 0 && (
-            <section className="mt-10">
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-neutral-500">
-                <Lock size={15} /> ปิดโปรเจ็คแล้ว ({closedList.length})
-              </h2>
+          {/* Filter: active / closed / all */}
+          <nav className="mb-5 inline-flex rounded-full bg-neutral-100 p-1 text-sm dark:bg-neutral-800" aria-label="กรองโปรเจ็ค">
+            {FILTERS.map((f) => {
+              const count = f.key === "active" ? active.length : f.key === "closed" ? closedList.length : groups.length;
+              const on = status === f.key;
+              return (
+                <Link
+                  key={f.key}
+                  href={f.key === "active" ? "/groups" : `/groups?status=${f.key}`}
+                  aria-current={on ? "page" : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-medium transition ${
+                    on ? "bg-white text-neutral-900 shadow-sm dark:bg-neutral-900 dark:text-neutral-100" : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+                  }`}
+                >
+                  {f.key === "closed" && <Lock size={13} />}
+                  {f.label}
+                  <span className={`text-xs tabular-nums ${on ? "text-neutral-500" : "text-neutral-400"}`}>{count}</span>
+                </Link>
+              );
+            })}
+          </nav>
+
+          {status === "closed" ? (
+            closedList.length > 0 ? (
               <div className="grid gap-3 md:grid-cols-2">{closedList.map(renderCard)}</div>
-            </section>
+            ) : (
+              <p className="card px-6 py-10 text-center text-sm text-neutral-500">ยังไม่มีโปรเจ็คที่ปิดแล้ว</p>
+            )
+          ) : status === "active" ? (
+            active.length > 0 ? (
+              <div className="grid gap-3 md:grid-cols-2">{active.map(renderCard)}</div>
+            ) : (
+              <p className="card px-6 py-10 text-center text-sm text-neutral-500">ไม่มีโปรเจ็คที่กำลังดำเนินการ</p>
+            )
+          ) : (
+            // ทั้งหมด: active first, then closed (most recently closed first)
+            <div className="grid gap-3 md:grid-cols-2">{[...active, ...closedList].map(renderCard)}</div>
           )}
         </>
       )}
