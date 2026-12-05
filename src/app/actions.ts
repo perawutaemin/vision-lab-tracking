@@ -10,7 +10,8 @@ import { SESSION_COOKIE } from "@/lib/session";
 import { GROUP_COLORS, GROUP_ROLE_LABEL, isStatus, roleLabel, userRole, type GroupRoleKey, type UserRoleKey } from "@/lib/ui";
 import { removeFiles } from "@/lib/storage";
 import { groupHref, logActivity, q, statusLabel } from "@/lib/activity";
-import { Forbidden, assertGroup, canCreateGroup, canManageGroup, canManageMembers, canUseBoard, groupRoleOf } from "@/lib/permissions";
+import { Forbidden, assertGroup, canCreateGroup, canManageGroup, canManageMembers, canUseBoard, groupRoleOf, isMainAdmin } from "@/lib/permissions";
+import { isDateStr, thaiDateLabel, todayStr } from "@/lib/daily";
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const optional = (v: FormDataEntryValue | null) => str(v) || null;
@@ -261,6 +262,42 @@ export async function deleteTask(taskId: string) {
   const task = await prisma.task.delete({ where: { id: taskId }, select: { title: true, groupId: true } });
   await removeFiles(files.map((f) => f.storageKey));
   await logActivity(me.id, "task.deleted", `ลบการ์ด ${q(task.title)}`, groupHref(task.groupId), task.groupId);
+  done();
+}
+
+// ---------- Daily (anyone in the group writes their own) ----------
+
+/** Create or update my Daily entry for a group and day (not in the future). Empty content deletes it. */
+export async function saveDailyLog(groupId: string, date: string, content: string): Promise<ActionResult> {
+  const me = await requireUser();
+  await assertGroup(me, groupId, canUseBoard);
+  if (!isDateStr(date)) return { ok: false, error: "วันที่ไม่ถูกต้อง" };
+  if (date > todayStr()) return { ok: false, error: "เขียนล่วงหน้าไม่ได้" };
+  const text = content.trim();
+  if (text.length > 5000) return { ok: false, error: "ยาวเกิน 5,000 ตัวอักษร" };
+  const key = { groupId_userId_date: { groupId, userId: me.id, date } };
+  if (!text) {
+    await prisma.dailyLog.deleteMany({ where: { groupId, userId: me.id, date } });
+    done();
+    return { ok: true, id: "" };
+  }
+  const existing = await prisma.dailyLog.findUnique({ where: key, select: { id: true } });
+  const log = await prisma.dailyLog.upsert({ where: key, create: { groupId, userId: me.id, date, content: text }, update: { content: text } });
+  if (!existing) {
+    const group = await prisma.group.findUnique({ where: { id: groupId }, select: { name: true } });
+    await logActivity(me.id, "daily.created", `เขียน Daily วันที่ ${thaiDateLabel(date)} ในกลุ่ม ${group?.name ?? ""}`, `/groups/${groupId}?tab=daily&date=${date}`, groupId);
+  }
+  done();
+  return { ok: true, id: log.id };
+}
+
+/** Delete a Daily entry: its author, or a ผู้ดูแลหลัก (moderation). */
+export async function deleteDailyLog(id: string) {
+  const me = await requireUser();
+  const log = await prisma.dailyLog.findUnique({ where: { id }, select: { userId: true, groupId: true } });
+  if (!log) return;
+  if (log.userId !== me.id && !isMainAdmin(me)) throw new Forbidden("ลบได้เฉพาะบันทึกของตัวเอง");
+  await prisma.dailyLog.delete({ where: { id } });
   done();
 }
 

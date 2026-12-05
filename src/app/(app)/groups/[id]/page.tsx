@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { SquareKanban, Users } from "lucide-react";
+import { NotebookPen, SquareKanban, Users } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { BackLink } from "@/components/BackLink";
 import { DeleteGroupButton } from "@/components/DeleteGroupButton";
@@ -11,6 +11,8 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { canManageGroup, canManageMembers, groupRoleOf, isMainAdmin } from "@/lib/permissions";
 import { getBoardData } from "@/lib/queries";
+import { todayStr } from "@/lib/daily";
+import { DailyTab } from "./DailyTab";
 import { GROUP_ROLE_LABEL, avatarUrl, groupBadge, groupColor, type GroupRoleKey } from "@/lib/ui";
 
 const ROLE_ORDER: Record<string, number> = { LEAD: 0, DEPUTY: 1, MEMBER: 2 };
@@ -24,11 +26,11 @@ export default async function GroupPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; month?: string; date?: string }>;
 }) {
   const { id } = await params;
-  const { tab } = await searchParams;
-  const view = tab === "members" ? "members" : "board";
+  const { tab, month, date } = await searchParams;
+  const view = tab === "members" ? "members" : tab === "daily" ? "daily" : "board";
 
   const me = await requireUser();
   const myRole = await groupRoleOf(me, id);
@@ -56,7 +58,7 @@ export default async function GroupPage({
   const lead = group.createdBy;
   const deputies = members.filter((m) => m.groupRole === "DEPUTY");
 
-  const [board, available, mainAdmins] = await Promise.all([
+  const [board, available, mainAdmins, dailyToday] = await Promise.all([
     getBoardData({ groupId: id }),
     manageMembers
       ? prisma.user.findMany({
@@ -67,6 +69,7 @@ export default async function GroupPage({
       : Promise.resolve([]),
     // ผู้ดูแลหลัก are in every group automatically.
     prisma.user.findMany({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, avatarKey: true } }),
+    prisma.dailyLog.count({ where: { groupId: id, date: todayStr() } }),
   ]);
   const openTasks = board.tasks.filter((t) => t.status !== "DONE").length;
   const done = board.tasks.length - openTasks;
@@ -154,10 +157,24 @@ export default async function GroupPage({
           สมาชิก
           <span className="rounded-full bg-neutral-100 px-1.5 text-xs tabular-nums text-neutral-500 dark:bg-neutral-800">{members.length}</span>
         </Link>
+        <Link href={`/groups/${id}?tab=daily`} aria-current={view === "daily" ? "page" : undefined} className={tabClass(view === "daily")} title="วันนี้เขียนแล้วกี่คน">
+          <NotebookPen size={16} />
+          Daily
+          <span className="rounded-full bg-neutral-100 px-1.5 text-xs tabular-nums text-neutral-500 dark:bg-neutral-800">{dailyToday}</span>
+        </Link>
       </nav>
 
       {view === "board" ? (
         <KanbanBoard {...board} groupId={id} />
+      ) : view === "daily" ? (
+        <DailyTab
+          groupId={id}
+          me={me}
+          isAdmin={isMainAdmin(me)}
+          people={members.map((m) => ({ id: m.id, name: m.name, avatarKey: m.avatarKey }))}
+          month={month}
+          date={date}
+        />
       ) : (
         <section className="card p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">

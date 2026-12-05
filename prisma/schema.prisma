@@ -21,6 +21,7 @@ model User {
   activities   Activity[]
   memberships  Membership[]
   createdGroups Group[]     @relation("GroupCreatedBy")
+  dailyLogs    DailyLog[]
   notificationsReadAt DateTime?
   createdAt    DateTime     @default(now())
 }
@@ -35,6 +36,7 @@ model Group {
   createdBy   User?    @relation("GroupCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   memberships Membership[]
   tasks       Task[]
+  dailyLogs   DailyLog[]
   createdAt   DateTime @default(now())
 }
 
@@ -96,4 +98,20 @@ model Membership {
 
   @@id([userId, groupId])
   @@index([groupId])
+}
+
+/// "Daily": what someone did in a group on a given day. One entry per person, group and day.
+model DailyLog {
+  id        String   @id @default(cuid())
+  groupId   String
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      String   // YYYY-MM-DD in Asia/Bangkok, so "which day" never shifts with time zones
+  content   String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([groupId, userId, date])
+  @@index([groupId, date])
 }
