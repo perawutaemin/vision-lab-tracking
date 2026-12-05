@@ -11,6 +11,7 @@ export async function getBoardData(where: Prisma.TaskWhereInput = {}) {
         group: { select: { id: true, name: true, color: true } },
         assignee: { select: { id: true, name: true } },
         createdBy: { select: { id: true, name: true, avatarKey: true } },
+        assignees: { select: { id: true, name: true, avatarKey: true }, orderBy: { name: "asc" } },
         comments: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -28,7 +29,12 @@ export async function getBoardData(where: Prisma.TaskWhereInput = {}) {
         },
       },
     }),
-    prisma.user.findMany({ where: { role: "MEMBER" }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    // People who can be assigned on this board: the group's members and the ผู้ดูแลหลัก.
+    prisma.user.findMany({
+      where: typeof where.groupId === "string" ? { OR: [{ role: "ADMIN" }, { memberships: { some: { groupId: where.groupId } } }] } : { role: { not: "ADMIN" } },
+      select: { id: true, name: true, avatarKey: true },
+      orderBy: { name: "asc" },
+    }),
     prisma.group.findMany({ select: { id: true, name: true, color: true }, orderBy: { name: "asc" } }),
   ]);
   const boardTasks: BoardTask[] = tasks.map((t) => ({

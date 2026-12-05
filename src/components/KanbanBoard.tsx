@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createTask, deleteTask, moveTask, updateTask } from "@/app/actions";
 import { STATUSES, avatarUrl, groupColor, type StatusKey } from "@/lib/ui";
-import { CalendarDays, CircleDot, Clock, Loader2, MessageSquare, MoreHorizontal, Paperclip, Plus, Trash2, UploadCloud, User, Users, X } from "lucide-react";
+import { CalendarDays, CircleDot, Clock, Loader2, MessageSquare, UserCheck, MoreHorizontal, Paperclip, Plus, Trash2, UploadCloud, User, Users, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { addComment } from "@/app/actions";
+import { addComment, setTaskAssignees } from "@/app/actions";
+import { AssigneePicker, type Person } from "./AssigneePicker";
 import { Attachments, attachmentUrl, formatBytes, isPreviewableImage, type AttachmentInfo } from "./Attachments";
 import { Comments, type CommentInfo } from "./Comments";
 import { Avatar } from "./Avatar";
@@ -28,9 +29,10 @@ export type BoardTask = {
   updatedAt: string;
   attachments: AttachmentInfo[];
   comments: CommentInfo[];
+  assignees: { id: string; name: string; avatarKey: string | null }[];
 };
 export type BoardMe = { id: string; name: string; avatarKey: string | null; isAdmin: boolean };
-type Option = { id: string; name: string; color?: string };
+type Option = { id: string; name: string; color?: string; avatarKey?: string | null };
 
 type Props = {
   tasks: BoardTask[];
@@ -52,7 +54,7 @@ type DragState = {
   beforeId: string | null;
 };
 
-export function KanbanBoard({ tasks: initial, groups, groupId, me }: Props) {
+export function KanbanBoard({ tasks: initial, groups, groupId, me, members }: Props) {
   const [tasks, setTasks] = useState(initial);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -228,6 +230,7 @@ export function KanbanBoard({ tasks: initial, groups, groupId, me }: Props) {
                 status={s.key}
                 groupId={groupId}
                 groups={groups}
+                people={members}
                 open={addingIn === s.key}
                 onOpenChange={(o) => setAddingIn(o ? s.key : null)}
               />
@@ -246,7 +249,7 @@ export function KanbanBoard({ tasks: initial, groups, groupId, me }: Props) {
       )}
 
       {editing && (
-        <TaskPeek key={editing.id} task={editing} me={me} onStatusChange={(st) => setStatus(editing.id, st)} onClose={() => setEditingId(null)} />
+        <TaskPeek key={editing.id} task={editing} me={me} people={members} onStatusChange={(st) => setStatus(editing.id, st)} onClose={() => setEditingId(null)} />
       )}
     </>
   );
@@ -274,7 +277,7 @@ function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean 
         </span>
       )}
       <p className="text-sm leading-snug">{t.title}</p>
-      {(t.createdBy || t.dueDate || fileCount > 0 || commentCount > 0) && (
+      {(t.createdBy || t.assignees.length > 0 || t.dueDate || fileCount > 0 || commentCount > 0) && (
         <div className="mt-3 flex items-center justify-between gap-2">
           <span className="flex items-center gap-3 text-xs text-neutral-500">
             {t.dueDate && <span>📅 {new Date(t.dueDate).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}</span>}
@@ -291,10 +294,21 @@ function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean 
               </span>
             )}
           </span>
-          {t.createdBy && (
-            <span title={`ผู้สร้าง: ${t.createdBy.name}`}>
-              <Avatar name={t.createdBy.name} src={avatarUrl(t.createdBy.avatarKey)} size="sm" />
+          {t.assignees.length > 0 ? (
+            <span className="flex items-center -space-x-1.5" title={`ผู้รับผิดชอบ: ${t.assignees.map((a) => a.name).join(", ")}`}>
+              {t.assignees.slice(0, 3).map((a) => (
+                <span key={a.id} className="rounded-full ring-2 ring-white dark:ring-neutral-900">
+                  <Avatar name={a.name} src={avatarUrl(a.avatarKey)} size="sm" />
+                </span>
+              ))}
+              {t.assignees.length > 3 && <span className="pl-2 text-[10px] font-medium text-neutral-500">+{t.assignees.length - 3}</span>}
             </span>
+          ) : (
+            t.createdBy && (
+              <span title={`ผู้สร้าง: ${t.createdBy.name} (ยังไม่มีผู้รับผิดชอบ)`} className="opacity-60">
+                <Avatar name={t.createdBy.name} src={avatarUrl(t.createdBy.avatarKey)} size="sm" />
+              </span>
+            )
           )}
         </div>
       )}
@@ -307,12 +321,14 @@ function AddCard({
   status,
   groupId,
   groups,
+  people,
   open,
   onOpenChange,
 }: {
   status: StatusKey;
   groupId?: string;
   groups: Option[];
+  people: Person[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -324,12 +340,13 @@ function AddCard({
       >
         <Plus size={15} /> เพิ่มการ์ด
       </button>
-      {open && <CreateCardDialog status={status} groupId={groupId} groups={groups} onClose={() => onOpenChange(false)} />}
+      {open && <CreateCardDialog status={status} groupId={groupId} groups={groups} people={people} onClose={() => onOpenChange(false)} />}
     </>
   );
 }
 
-function CreateCardDialog({ status: initialStatus, groupId, groups, onClose }: { status: StatusKey; groupId?: string; groups: Option[]; onClose: () => void }) {
+function CreateCardDialog({ status: initialStatus, groupId, groups, people, onClose }: { status: StatusKey; groupId?: string; groups: Option[]; people: Person[]; onClose: () => void }) {
+  const [assignees, setAssignees] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [status, setStatusValue] = useState<StatusKey>(initialStatus);
   const [group, setGroup] = useState(groupId ?? "");
@@ -359,7 +376,7 @@ function CreateCardDialog({ status: initialStatus, groupId, groups, onClose }: {
     setError(null);
     startTransition(async () => {
       setStep("กำลังสร้างการ์ด…");
-      const res = await createTask({ title, status, groupId: group || null, assigneeId: null, description, dueDate: due || null });
+      const res = await createTask({ title, status, groupId: group || null, assigneeId: null, description, dueDate: due || null, assigneeIds: assignees });
       if (!res?.id) {
         setStep(null);
         return setError("สร้างการ์ดไม่สำเร็จ");
@@ -417,6 +434,9 @@ function CreateCardDialog({ status: initialStatus, groupId, groups, onClose }: {
               <Select value={group} onChange={setGroup} placeholder="เลือกกลุ่ม" className="w-56" options={groupOptions(groups).filter((o) => o.value)} />
             </PropRow>
           )}
+          <PropRow icon={UserCheck} label="ผู้รับผิดชอบ">
+            <AssigneePicker people={people} value={assignees} onChange={setAssignees} />
+          </PropRow>
           <PropRow icon={CalendarDays} label="กำหนดส่ง">
             <input
               type="date"
@@ -537,7 +557,17 @@ function PropRow({ icon: Icon, label, children }: { icon: typeof Clock; label: s
  * Notion-style side peek: big editable title, a property table, free-form description and files.
  * Everything saves automatically (debounced) — no save button.
  */
-function TaskPeek({ task, me, onStatusChange, onClose }: { task: BoardTask; me: BoardMe; onStatusChange: (s: StatusKey) => void; onClose: () => void }) {
+function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTask; me: BoardMe; people: Person[]; onStatusChange: (s: StatusKey) => void; onClose: () => void }) {
+  const router = useRouter();
+  const [assignees, setAssignees] = useState<string[]>(task.assignees.map((a) => a.id));
+  function changeAssignees(ids: string[]) {
+    setAssignees(ids);
+    setSaveState("saving");
+    void setTaskAssignees(task.id, ids).then(() => {
+      setSaveState("saved");
+      router.refresh();
+    });
+  }
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
   const [due, setDue] = useState(task.dueDate ? task.dueDate.slice(0, 10) : "");
@@ -653,6 +683,9 @@ function TaskPeek({ task, me, onStatusChange, onClose }: { task: BoardTask; me: 
                 </span>
               </PropRow>
             )}
+            <PropRow icon={UserCheck} label="ผู้รับผิดชอบ">
+              <AssigneePicker people={people} value={assignees} onChange={changeAssignees} />
+            </PropRow>
             <PropRow icon={User} label="ผู้สร้าง">
               {task.createdBy ? (
                 <span className="inline-flex items-center gap-2">

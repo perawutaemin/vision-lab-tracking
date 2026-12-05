@@ -195,6 +195,7 @@ export async function createTask(input: {
   assigneeId: string | null;
   description?: string | null;
   dueDate?: string | null;
+  assigneeIds?: string[];
 }): Promise<{ id: string } | undefined> {
   const me = await requireUser();
   await assertGroup(me, input.groupId, canUseBoard);
@@ -215,11 +216,41 @@ export async function createTask(input: {
       description: input.description?.trim() || null,
       dueDate: input.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(input.dueDate) ? new Date(input.dueDate) : null,
       createdById: me.id,
+      assignees: { connect: (await eligibleAssignees(input.groupId, input.assigneeIds ?? [])).map((id) => ({ id })) },
     },
   });
   await logActivity(me.id, "task.created", `เพิ่มการ์ด ${q(title)}${task.group ? ` ใน ${task.group.name}` : ""}`, groupHref(task.groupId), task.groupId);
   done();
   return { id: task.id };
+}
+
+/** Keep only people who may be assigned in this group: its members and the ผู้ดูแลหลัก. */
+async function eligibleAssignees(groupId: string | null, ids: string[]) {
+  const unique = [...new Set(ids)].filter(Boolean);
+  if (!unique.length || !groupId) return [];
+  const ok = await prisma.user.findMany({
+    where: { id: { in: unique }, OR: [{ role: "ADMIN" }, { memberships: { some: { groupId } } }] },
+    select: { id: true },
+  });
+  return ok.map((u) => u.id);
+}
+
+/** Set a card's ผู้รับผิดชอบ (replaces the list). Anyone in the group can assign. */
+export async function setTaskAssignees(taskId: string, userIds: string[]): Promise<ActionResult> {
+  const me = await requireUser();
+  const task = await prisma.task.findUnique({ where: { id: taskId }, select: { title: true, groupId: true, assignees: { select: { id: true } } } });
+  if (!task) return { ok: false, error: "ไม่พบการ์ด" };
+  await assertGroup(me, task.groupId, canUseBoard);
+  const next = await eligibleAssignees(task.groupId, userIds);
+  const before = new Set(task.assignees.map((a) => a.id));
+  await prisma.task.update({ where: { id: taskId }, data: { assignees: { set: next.map((id) => ({ id })) } } });
+  const added = next.filter((id) => !before.has(id));
+  if (added.length) {
+    const names = await prisma.user.findMany({ where: { id: { in: added } }, select: { name: true } });
+    await logActivity(me.id, "task.assigned", `มอบหมาย ${names.map((n) => n.name).join(", ")} ให้รับผิดชอบการ์ด ${q(task.title)}`, groupHref(task.groupId), task.groupId);
+  }
+  done();
+  return { ok: true, id: taskId };
 }
 
 // ---------- Comments (anyone in the card's group) ----------

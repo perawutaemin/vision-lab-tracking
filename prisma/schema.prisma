@@ -23,6 +23,7 @@ model User {
   createdGroups Group[]     @relation("GroupCreatedBy")
   dailyLogs    DailyLog[]
   comments     Comment[]
+  assignedTasks Task[]       @relation("TaskAssignees")
   notificationsReadAt DateTime?
   createdAt    DateTime     @default(now())
 }
@@ -56,6 +57,8 @@ model Task {
   dueDate     DateTime?
   attachments Attachment[]
   comments    Comment[]
+  /// ผู้รับผิดชอบ (several people can share a card)
+  assignees   User[]    @relation("TaskAssignees")
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 }
