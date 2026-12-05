@@ -18,7 +18,8 @@ import {
   UsersRound,
   X,
   type LucideIcon, ListTodo } from "lucide-react";
-import { logout } from "@/app/actions";
+import { logout, saveSidebarOrder, type SidebarOrder } from "@/app/actions";
+import { applyOrder, useSortable } from "./useSortable";
 import { SIDEBAR_COOKIE, groupColor } from "@/lib/ui";
 import { Avatar } from "./Avatar";
 import { ProfileDialog } from "./ProfileDialog";
@@ -32,11 +33,13 @@ type Props = {
   groups: { id: string; name: string; color: string; memberCount: number }[];
   counts: { members: number; unreadAnnouncements: number };
   initialCollapsed: boolean;
+  /** This user's saved drag & drop order. */
+  order?: SidebarOrder;
   /** Shown at the right of the mobile top bar (e.g. the notification bell). */
   mobileHeaderRight?: React.ReactNode;
 };
 
-export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobileHeaderRight }: Props) {
+export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, order, mobileHeaderRight }: Props) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(initialCollapsed);
@@ -60,6 +63,11 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobi
     { href: "/groups", label: "กลุ่มวิจัย", icon: UsersRound },
     ...(isAdmin ? [{ href: "/users", label: "ผู้ใช้", icon: Users }] : []),
   ];
+  // Drag & drop to reorder the menu and the group list (saved per user).
+  const navSort = useSortable(applyOrder(nav, (n) => n.href, order?.nav), (n) => n.href, (keys) => void saveSidebarOrder("nav", keys));
+  const groupSort = useSortable(applyOrder(groups, (g) => g.id, order?.groups), (g) => g.id, (keys) => void saveSidebarOrder("groups", keys));
+  const dragging = (key: string, active: string | null) =>
+    active === key ? "z-10 cursor-grabbing bg-white opacity-90 shadow-lg ring-2 ring-brand-blue/40 dark:bg-neutral-800" : "";
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 
   // On mobile the drawer is always expanded.
@@ -91,15 +99,16 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobi
 
       {/* Navigation */}
       <nav className="mt-2 space-y-0.5 px-3" aria-label="เมนูหลัก">
-        {nav.map(({ href, label, icon: Icon, badge, alert }) => {
+        {navSort.list.map(({ href, label, icon: Icon, badge, alert }) => {
           const active = isActive(href);
           return (
             <Link
               key={href}
               href={href}
+              {...navSort.bind(href)}
               title={mini ? label : undefined}
               aria-current={active ? "page" : undefined}
-              className={`relative flex h-10 items-center gap-3 rounded-xl text-sm transition ${mini ? "w-10 justify-center" : "px-3"} ${
+              className={`relative flex h-10 select-none items-center gap-3 rounded-xl text-sm transition ${mini ? "w-10 justify-center" : "px-3"} ${dragging(href, navSort.dragKey)} ${
                 active
                   ? "bg-white font-medium text-neutral-900 shadow-sm ring-1 ring-neutral-200/80 dark:bg-neutral-800 dark:text-white dark:ring-neutral-700"
                   : "text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800/70 dark:hover:text-neutral-100"
@@ -120,12 +129,13 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobi
       <div className="mt-6 min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         {mini ? (
           <div className="flex flex-col items-center gap-1 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-            {groups.map((g) => (
+            {groupSort.list.map((g) => (
               <Link
                 key={g.id}
                 href={`/groups/${g.id}`}
+                {...groupSort.bind(g.id)}
                 title={`${g.name} · ${g.memberCount} คน`}
-                className={`flex h-10 w-10 items-center justify-center rounded-xl transition hover:bg-neutral-200/60 dark:hover:bg-neutral-800/70 ${
+                className={`flex h-10 w-10 select-none items-center justify-center rounded-xl transition hover:bg-neutral-200/60 dark:hover:bg-neutral-800/70 ${dragging(g.id, groupSort.dragKey)} ${
                   pathname === `/groups/${g.id}` ? "bg-white shadow-sm ring-1 ring-neutral-200/80 dark:bg-neutral-800 dark:ring-neutral-700" : ""
                 }`}
               >
@@ -145,13 +155,14 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobi
             </button>
             {groupsOpen && (
               <div className="mt-1 space-y-0.5">
-                {groups.map((g) => {
+                {groupSort.list.map((g) => {
                   const active = pathname === `/groups/${g.id}`;
                   return (
                     <Link
                       key={g.id}
                       href={`/groups/${g.id}`}
-                      className={`group flex h-9 items-center gap-3 rounded-xl px-3 text-sm transition ${
+                      {...groupSort.bind(g.id)}
+                      className={`group flex h-9 select-none items-center gap-3 rounded-xl px-3 text-sm transition ${dragging(g.id, groupSort.dragKey)} ${
                         active
                           ? "bg-white font-medium shadow-sm ring-1 ring-neutral-200/80 dark:bg-neutral-800 dark:ring-neutral-700"
                           : "text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800/70 dark:hover:text-neutral-100"

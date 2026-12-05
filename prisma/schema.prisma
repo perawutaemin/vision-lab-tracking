@@ -28,6 +28,8 @@ model User {
   announcements Announcement[]
   announcementsReadAt DateTime?
   notificationsReadAt DateTime?
+  /// Personal sidebar order as JSON: { "nav": [href…], "groups": [groupId…] }
+  sidebarOrder String?
   createdAt    DateTime     @default(now())
 }
 

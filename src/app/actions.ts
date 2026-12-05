@@ -559,3 +559,19 @@ export async function markNotificationsRead() {
   const me = await requireUser();
   await prisma.user.update({ where: { id: me.id }, data: { notificationsReadAt: new Date() } });
 }
+
+/* ---------- Personal sidebar order (drag & drop) ---------- */
+
+export type SidebarOrder = { nav?: string[]; groups?: string[] };
+
+export async function saveSidebarOrder(kind: "nav" | "groups", keys: string[]) {
+  const me = await requireUser();
+  const clean = [...new Set(keys.filter((k) => typeof k === "string" && k.length > 0 && k.length <= 100))].slice(0, 300);
+  let current: SidebarOrder = {};
+  try {
+    current = me.sidebarOrder ? (JSON.parse(me.sidebarOrder) as SidebarOrder) : {};
+  } catch {
+    current = {};
+  }
+  await prisma.user.update({ where: { id: me.id }, data: { sidebarOrder: JSON.stringify({ ...current, [kind]: clean }) } });
+}
