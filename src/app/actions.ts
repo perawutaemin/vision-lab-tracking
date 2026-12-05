@@ -285,7 +285,7 @@ export async function saveDailyLog(groupId: string, date: string, content: strin
   const log = await prisma.dailyLog.upsert({ where: key, create: { groupId, userId: me.id, date, content: text }, update: { content: text } });
   if (!existing) {
     const group = await prisma.group.findUnique({ where: { id: groupId }, select: { name: true } });
-    await logActivity(me.id, "daily.created", `เขียน Daily วันที่ ${thaiDateLabel(date)} ในกลุ่ม ${group?.name ?? ""}`, `/groups/${groupId}?tab=daily&date=${date}`, groupId);
+    await logActivity(me.id, "daily.created", `เขียน Daily ของ${thaiDateLabel(date)} ในกลุ่ม ${group?.name ?? ""}`, `/groups/${groupId}?tab=daily&date=${date}`, groupId);
   }
   done();
   return { ok: true, id: log.id };
