@@ -18,7 +18,7 @@ export async function getNotifications(userId: string, take = 30) {
   const readAt = me.notificationsReadAt ?? new Date(0);
   // ผู้ดูแลหลัก see everything; everyone else sees activity in their own groups (and things about themselves).
   const ids = await visibleGroupIds(me);
-  const scope = ids === "all" ? {} : { OR: [{ groupId: { in: ids } }, { href: `/users/${me.id}` }] };
+  const scope = ids === "all" ? {} : { OR: [{ groupId: { in: ids } }, { href: `/users/${me.id}` }, { action: "announcement.lab" }] };
   const [rows, unread] = await Promise.all([
     prisma.activity.findMany({
       where: scope,

@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { AlertCircle, ArrowUpRight, CalendarClock, CheckCircle2, ListTodo, Sparkles, UsersRound, Users } from "lucide-react";
+import { AlertCircle, ArrowUpRight, CalendarClock, CheckCircle2, ListTodo, Megaphone, Sparkles, UsersRound, Users } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { isMainAdmin, visibleGroupIds } from "@/lib/permissions";
+import { visibleAnnouncementsWhere } from "@/lib/announcements";
 import { STATUSES, avatarUrl, groupColor, relativeTime } from "@/lib/ui";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -27,7 +28,7 @@ export default async function DashboardPage() {
   const groupWhere = ids === "all" ? {} : { id: { in: ids } };
   const taskWhere = ids === "all" ? {} : { groupId: { in: ids } };
 
-  const [memberCount, ungrouped, groups, byStatus, upcoming, recent] = await Promise.all([
+  const [memberCount, ungrouped, groups, byStatus, upcoming, recent, pinned] = await Promise.all([
     admin
       ? prisma.user.count({ where: { role: { not: "ADMIN" } } })
       : prisma.user.count({ where: { role: { not: "ADMIN" }, memberships: { some: { groupId: { in: ids as string[] } } } } }),
@@ -57,6 +58,12 @@ export default async function DashboardPage() {
         _count: { select: { attachments: true } },
       },
     }),
+    prisma.announcement.findMany({
+      where: { AND: [await visibleAnnouncementsWhere(me), { pinned: true }] },
+      orderBy: { createdAt: "desc" },
+      take: 3,
+      include: { group: { select: { name: true } }, author: { select: { name: true } } },
+    }),
   ]);
 
   const count = (s: string) => byStatus.find((b) => b.status === s)?._count ?? 0;
@@ -80,6 +87,28 @@ export default async function DashboardPage() {
           {now.toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
         </p>
       </div>
+
+      {/* Pinned announcements */}
+      {pinned.length > 0 && (
+        <div className="mb-6 space-y-2">
+          {pinned.map((a) => (
+            <Link
+              key={a.id}
+              href={`/announcements#${a.id}`}
+              className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 transition hover:bg-amber-100/70 dark:border-amber-500/30 dark:bg-amber-500/10 dark:hover:bg-amber-500/15"
+            >
+              <Megaphone size={18} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-300" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-amber-950 dark:text-amber-100">{a.title}</p>
+                <p className="truncate text-xs text-amber-800/80 dark:text-amber-200/80">
+                  {a.group ? a.group.name : "ทั้งแล็บ"} · {a.author?.name ?? ""} · {a.content.replace(/\s+/g, " ")}
+                </p>
+              </div>
+              <ArrowUpRight size={16} className="mt-0.5 shrink-0 text-amber-700/70 dark:text-amber-300/70" />
+            </Link>
+          ))}
+        </div>
+      )}
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

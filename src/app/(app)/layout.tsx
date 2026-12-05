@@ -4,13 +4,14 @@ import { Sidebar } from "@/components/Sidebar";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getNotifications } from "@/lib/notifications";
+import { unreadAnnouncements } from "@/lib/announcements";
 import { isMainAdmin, visibleGroupsWhere } from "@/lib/permissions";
 import { SIDEBAR_COOKIE, USER_ROLES, avatarUrl, userRole } from "@/lib/ui";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requireUser();
   const admin = isMainAdmin(me);
-  const [groups, users, cookieStore, notifications] = await Promise.all([
+  const [groups, users, cookieStore, notifications, unread] = await Promise.all([
     prisma.group.findMany({
       where: await visibleGroupsWhere(me),
       orderBy: { name: "asc" },
@@ -19,6 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     admin ? prisma.user.count() : Promise.resolve(0),
     cookies(),
     getNotifications(me.id),
+    unreadAnnouncements(me),
   ]);
   const bell = <NotificationBell initial={notifications} />;
 
@@ -33,7 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         }}
         isAdmin={admin}
         groups={groups.map((g) => ({ ...g, memberCount: g._count.memberships }))}
-        counts={{ members: users }}
+        counts={{ members: users, unreadAnnouncements: unread }}
         initialCollapsed={cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed"}
         mobileHeaderRight={bell}
       />

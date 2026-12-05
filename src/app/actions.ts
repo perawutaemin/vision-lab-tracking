@@ -12,6 +12,7 @@ import { removeFiles } from "@/lib/storage";
 import { groupHref, logActivity, q, statusLabel } from "@/lib/activity";
 import { Forbidden, assertGroup, canCreateGroup, canManageGroup, canManageMembers, canUseBoard, groupRoleOf, isMainAdmin } from "@/lib/permissions";
 import { isDateStr, thaiDateLabel, todayStr } from "@/lib/daily";
+import { canModerate, canPostTo } from "@/lib/announcements";
 
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const optional = (v: FormDataEntryValue | null) => str(v) || null;
@@ -367,6 +368,65 @@ export async function deleteDailyLog(id: string) {
   if (!log) return;
   if (log.userId !== me.id && !isMainAdmin(me)) throw new Forbidden("ลบได้เฉพาะบันทึกของตัวเอง");
   await prisma.dailyLog.delete({ where: { id } });
+  done();
+}
+
+// ---------- Announcements ----------
+
+export async function saveAnnouncement(input: { id?: string; title: string; content: string; groupId: string | null; pinned: boolean }): Promise<ActionResult> {
+  const me = await requireUser();
+  const title = input.title.trim();
+  const content = input.content.trim();
+  if (!title) return { ok: false, error: "กรุณาใส่หัวข้อ" };
+  if (!content) return { ok: false, error: "กรุณาใส่เนื้อหา" };
+  if (title.length > 200 || content.length > 10000) return { ok: false, error: "ข้อความยาวเกินไป" };
+  if (!(await canPostTo(me, input.groupId))) return { ok: false, error: input.groupId ? "ประกาศในกลุ่มนี้ไม่ได้" : "ประกาศทั้งแล็บได้เฉพาะผู้ดูแลหลัก" };
+
+  if (input.id) {
+    const existing = await prisma.announcement.findUnique({ where: { id: input.id } });
+    if (!existing) return { ok: false, error: "ไม่พบประกาศ" };
+    if (!(await canModerate(me, existing))) return { ok: false, error: "แก้ไขประกาศนี้ไม่ได้" };
+    await prisma.announcement.update({ where: { id: input.id }, data: { title, content, groupId: input.groupId, pinned: input.pinned } });
+    done();
+    return { ok: true, id: input.id };
+  }
+
+  const a = await prisma.announcement.create({
+    data: { title, content, groupId: input.groupId, pinned: input.pinned, authorId: me.id },
+    include: { group: { select: { name: true } } },
+  });
+  await logActivity(
+    me.id,
+    a.groupId ? "announcement.group" : "announcement.lab",
+    `ประกาศ${a.group ? `ในกลุ่ม ${a.group.name}` : "ทั้งแล็บ"}: ${q(title)}`,
+    `/announcements#${a.id}`,
+    a.groupId,
+  );
+  done();
+  return { ok: true, id: a.id };
+}
+
+export async function deleteAnnouncement(id: string) {
+  const me = await requireUser();
+  const a = await prisma.announcement.findUnique({ where: { id } });
+  if (!a) return;
+  if (!(await canModerate(me, a))) throw new Forbidden("ลบประกาศนี้ไม่ได้");
+  await prisma.announcement.delete({ where: { id } });
+  done();
+}
+
+export async function setAnnouncementPinned(id: string, pinned: boolean) {
+  const me = await requireUser();
+  const a = await prisma.announcement.findUnique({ where: { id } });
+  if (!a) return;
+  if (!(await canModerate(me, a))) throw new Forbidden("ปักหมุดประกาศนี้ไม่ได้");
+  await prisma.announcement.update({ where: { id }, data: { pinned } });
+  done();
+}
+
+export async function markAnnouncementsRead() {
+  const me = await requireUser();
+  await prisma.user.update({ where: { id: me.id }, data: { announcementsReadAt: new Date() } });
   done();
 }
 

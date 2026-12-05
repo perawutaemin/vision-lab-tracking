@@ -24,6 +24,8 @@ model User {
   dailyLogs    DailyLog[]
   comments     Comment[]
   assignedTasks Task[]       @relation("TaskAssignees")
+  announcements Announcement[]
+  announcementsReadAt DateTime?
   notificationsReadAt DateTime?
   createdAt    DateTime     @default(now())
 }
@@ -39,6 +41,7 @@ model Group {
   memberships Membership[]
   tasks       Task[]
   dailyLogs   DailyLog[]
+  announcements Announcement[]
   createdAt   DateTime @default(now())
 }
 
@@ -136,4 +139,20 @@ model Comment {
   createdAt DateTime @default(now())
 
   @@index([taskId, createdAt])
+}
+
+/// ประกาศ: lab-wide (groupId = null, ผู้ดูแลหลัก only) or for one group (its หัวหน้า / รองหัวหน้า).
+model Announcement {
+  id        String   @id @default(cuid())
+  title     String
+  content   String
+  groupId   String?
+  group     Group?   @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  pinned    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([groupId, createdAt])
 }
