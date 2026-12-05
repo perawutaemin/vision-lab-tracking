@@ -378,7 +378,6 @@ export async function saveAnnouncement(input: { id?: string; title: string; cont
   const title = input.title.trim();
   const content = input.content.trim();
   if (!title) return { ok: false, error: "กรุณาใส่หัวข้อ" };
-  if (!content) return { ok: false, error: "กรุณาใส่เนื้อหา" };
   if (title.length > 200 || content.length > 10000) return { ok: false, error: "ข้อความยาวเกินไป" };
   if (!(await canPostTo(me, input.groupId))) return { ok: false, error: input.groupId ? "ประกาศในกลุ่มนี้ไม่ได้" : "ประกาศทั้งแล็บได้เฉพาะผู้ดูแลหลัก" };
 

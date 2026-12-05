@@ -101,7 +101,7 @@ export default async function DashboardPage() {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-amber-950 dark:text-amber-100">{a.title}</p>
                 <p className="truncate text-xs text-amber-800/80 dark:text-amber-200/80">
-                  {a.group ? a.group.name : "ทั้งแล็บ"} · {a.author?.name ?? ""} · {a.content.replace(/\s+/g, " ")}
+                  {[a.group ? a.group.name : "ทั้งแล็บ", a.author?.name, a.content.replace(/\s+/g, " ").trim()].filter(Boolean).join(" · ")}
                 </p>
               </div>
               <ArrowUpRight size={16} className="mt-0.5 shrink-0 text-amber-700/70 dark:text-amber-300/70" />

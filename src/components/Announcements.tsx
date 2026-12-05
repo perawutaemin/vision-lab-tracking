@@ -44,7 +44,6 @@ function AnnouncementDialog({
 
   function submit() {
     if (!title.trim()) return setError("กรุณาใส่หัวข้อ");
-    if (!content.trim()) return setError("กรุณาใส่เนื้อหา");
     if (!target) return setError("เลือกว่าจะประกาศถึงใคร");
     setError(null);
     startTransition(async () => {
@@ -75,7 +74,7 @@ function AnnouncementDialog({
         <Field label="หัวข้อ" required>
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="เช่น ประชุมแล็บวันจันทร์ 10:00" className="input h-10 text-base font-medium" />
         </Field>
-        <Field label="เนื้อหา" required>
+        <Field label="เนื้อหา" hint="ไม่บังคับ">
           <textarea
             ref={contentRef}
             value={content}

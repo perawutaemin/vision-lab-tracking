@@ -124,9 +124,11 @@ export default async function AnnouncementsPage({ searchParams }: { searchParams
                       {isNew && <span className="rounded-full bg-brand-blue px-2 py-0.5 font-semibold text-white">ใหม่</span>}
                     </div>
                     <h2 className="mt-1.5 text-base font-semibold leading-snug">{a.title}</h2>
-                    <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
-                      <Linkified text={a.content} />
-                    </p>
+                    {a.content && (
+                      <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
+                        <Linkified text={a.content} />
+                      </p>
+                    )}
                   </div>
                   {moderatable.has(a.id) && (
                     <AnnouncementMenu
