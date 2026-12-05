@@ -168,6 +168,17 @@ export async function setPassword(userId: string, password: string): Promise<Act
   return { ok: true, id: userId };
 }
 
+/** Anyone changes their own password; the current one must be correct. */
+export async function changeMyPassword(current: string, next: string): Promise<ActionResult> {
+  const me = await requireUser();
+  if (!me.passwordHash || !(await bcrypt.compare(current, me.passwordHash))) return { ok: false, error: "รหัสผ่านปัจจุบันไม่ถูกต้อง" };
+  if (next.length < 4) return { ok: false, error: "รหัสผ่านใหม่อย่างน้อย 4 ตัวอักษร" };
+  if (next.length > 128) return { ok: false, error: "รหัสผ่านยาวเกินไป" };
+  if (await bcrypt.compare(next, me.passwordHash)) return { ok: false, error: "รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสเดิม" };
+  await prisma.user.update({ where: { id: me.id }, data: { passwordHash: await bcrypt.hash(next, 10) } });
+  return { ok: true, id: me.id };
+}
+
 /** System role: ผู้ดูแลหลัก (all groups) · ผู้ดูแลย่อย (can create groups) · นิสิต. */
 export async function setUserRole(userId: string, next: UserRoleKey): Promise<ActionResult> {
   const me = await requireAdmin();

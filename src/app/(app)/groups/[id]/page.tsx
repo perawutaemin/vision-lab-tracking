@@ -198,7 +198,6 @@ export default async function GroupPage({
                       {a.id === me.id && <span className="text-xs font-normal text-neutral-400">(คุณ)</span>}
                       <RoleBadge role="main" />
                     </p>
-                    <p className="truncate text-xs text-neutral-500">อยู่ทุกกลุ่มอัตโนมัติ</p>
                   </div>
                 </div>
                 <div className={ROLE_COL}>
@@ -221,11 +220,6 @@ export default async function GroupPage({
                     <p className="truncate text-sm font-medium">
                       {m.name}
                       {m.id === me.id && <span className="ml-1.5 text-xs font-normal text-neutral-400">(คุณ)</span>}
-                    </p>
-                    <p className="truncate text-xs text-neutral-500">
-                      @{m.username}
-                      {m.studentId && ` · ${m.studentId}`} · สร้าง {m._count.createdTasks} การ์ด
-                      {m.otherGroups > 0 && ` · อยู่อีก ${m.otherGroups} กลุ่ม`}
                     </p>
                   </div>
                 </div>

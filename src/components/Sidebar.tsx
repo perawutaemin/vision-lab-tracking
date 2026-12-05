@@ -8,6 +8,7 @@ import {
   ChevronsUpDown,
   LayoutDashboard,
   Megaphone,
+  KeyRound,
   LogOut,
   UserRound,
   Menu,
@@ -22,6 +23,7 @@ import { logout } from "@/app/actions";
 import { SIDEBAR_COOKIE, groupColor } from "@/lib/ui";
 import { Avatar } from "./Avatar";
 import { ProfileDialog } from "./ProfileDialog";
+import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { Logo } from "./Logo";
 
 type Props = {
@@ -237,6 +239,7 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, mobi
 function AccountMenu({ admin, mini }: { admin: Props["admin"]; mini: boolean }) {
   const [open, setOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -279,6 +282,17 @@ function AccountMenu({ admin, mini }: { admin: Props["admin"]; mini: boolean }) 
             <UserRound size={16} />
             แก้ไขโปรไฟล์
           </button>
+          <button
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              setPasswordOpen(true);
+            }}
+            className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          >
+            <KeyRound size={16} />
+            เปลี่ยนรหัสผ่าน
+          </button>
           <form action={logout}>
             <button
               role="menuitem"
@@ -311,6 +325,7 @@ function AccountMenu({ admin, mini }: { admin: Props["admin"]; mini: boolean }) 
         )}
       </button>
       <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} user={admin} />
+      <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} username={admin.username} />
     </div>
   );
 }
