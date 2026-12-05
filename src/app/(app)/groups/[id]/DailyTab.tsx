@@ -6,6 +6,7 @@ import { DailyEntryList } from "@/components/DailyEntryList";
 import { prisma } from "@/lib/db";
 import { isDateStr, isMonthStr, monthGrid, shiftMonth, thaiDateLabel, thaiMonthLabel, todayStr } from "@/lib/daily";
 import { avatarUrl } from "@/lib/ui";
+import { FitToViewport } from "@/components/FitToViewport";
 
 const WEEKDAYS = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 
@@ -57,10 +58,10 @@ export async function DailyTab({
   };
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+    <FitToViewport className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
       {/* Calendar */}
-      <section className="card p-4 sm:p-5">
-        <div className="mb-4 flex items-center justify-between gap-2">
+      <section className="card flex flex-col p-4 sm:p-5 lg:min-h-0">
+        <div className="mb-4 flex shrink-0 items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 font-semibold">
             <CalendarDays size={18} className="text-neutral-400" />
             {thaiMonthLabel(month)}
@@ -78,12 +79,13 @@ export async function DailyTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-neutral-400">
+        <div className="grid shrink-0 grid-cols-7 gap-1 text-center text-[11px] font-medium text-neutral-400">
           {WEEKDAYS.map((d) => (
             <div key={d} className="py-1">{d}</div>
           ))}
         </div>
-        <div className="grid grid-cols-7 gap-1">
+        {/* Week rows share the remaining height on desktop */}
+        <div className="grid grid-cols-7 gap-1 lg:min-h-0 lg:flex-1" style={{ gridTemplateRows: `repeat(${cells.length / 7}, minmax(0, 1fr))` }}>
           {cells.map((c) => {
             const writers = byDate.get(c.date) ?? [];
             const selected = c.date === date;
@@ -95,7 +97,7 @@ export async function DailyTab({
                 href={href({ date: c.date, month })}
                 aria-current={selected ? "date" : undefined}
                 title={writers.length ? `${writers.length} คนเขียนแล้ว: ${writers.map((w) => w.name).join(", ")}` : undefined}
-                className={`flex aspect-square min-h-14 min-w-0 flex-col overflow-hidden rounded-xl p-1.5 text-left transition sm:aspect-[4/3] ${
+                className={`flex aspect-square min-h-14 min-w-0 flex-col overflow-hidden rounded-xl p-1.5 text-left transition sm:aspect-[4/3] lg:aspect-auto lg:min-h-0 ${
                   selected
                     ? "bg-brand-blue/10 text-brand-blue ring-2 ring-brand-blue dark:bg-brand-blue/20 dark:text-blue-300"
                     : writers.length
@@ -127,19 +129,21 @@ export async function DailyTab({
 
       {/* Selected day */}
       {/* On desktop the day panel fits the screen; only the entry list scrolls inside it. */}
-      <section className="card flex flex-col p-4 sm:p-5 lg:max-h-[max(24rem,calc(100dvh-19rem))]">
-        <div className="mb-4">
+      <section className="card flex flex-col p-4 sm:p-5 lg:min-h-0">
+        <div className="mb-4 shrink-0">
           <h2 className="font-semibold">{thaiDateLabel(date)}</h2>
           <p className="text-xs text-neutral-500">
             {date === today ? "วันนี้ · " : ""}เขียนแล้ว {dayLogs.length} คน
           </p>
         </div>
 
-        {date <= today ? (
-          <DailyEditor groupId={groupId} date={date} initial={mine?.content ?? ""} />
-        ) : (
-          <p className="rounded-xl bg-neutral-50 px-3 py-2 text-sm text-neutral-500 dark:bg-neutral-800/50">วันนี้ยังมาไม่ถึง เขียนล่วงหน้าไม่ได้</p>
-        )}
+        <div className="shrink-0">
+          {date <= today ? (
+            <DailyEditor groupId={groupId} date={date} initial={mine?.content ?? ""} />
+          ) : (
+            <p className="rounded-xl bg-neutral-50 px-3 py-2 text-sm text-neutral-500 dark:bg-neutral-800/50">วันนี้ยังมาไม่ถึง เขียนล่วงหน้าไม่ได้</p>
+          )}
+        </div>
 
         <div className="-mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1">
           <DailyEntryList
@@ -171,6 +175,6 @@ export async function DailyTab({
           </div>
         )}
       </section>
-    </div>
+    </FitToViewport>
   );
 }
