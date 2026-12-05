@@ -94,7 +94,7 @@ function AnnouncementDialog({
           <Pin size={15} className="text-neutral-500" />
           <span className="flex-1">
             ปักหมุด
-            <span className="block text-xs text-neutral-500">อยู่บนสุดของหน้าประกาศ และขึ้นที่ Dashboard</span>
+            <span className="block text-xs text-neutral-500">อยู่บนสุดของหน้าประกาศ</span>
           </span>
         </label>
 
