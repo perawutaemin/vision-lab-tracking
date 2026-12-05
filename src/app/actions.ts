@@ -10,7 +10,7 @@ import { SESSION_COOKIE } from "@/lib/session";
 import { GROUP_COLORS, GROUP_ROLE_LABEL, isStatus, roleLabel, userRole, type GroupRoleKey, type UserRoleKey } from "@/lib/ui";
 import { removeFiles } from "@/lib/storage";
 import { groupHref, logActivity, q, statusLabel } from "@/lib/activity";
-import { Forbidden, assertGroup, canCreateGroup, canManageGroup, canManageMembers, canUseBoard, groupRoleOf, isMainAdmin } from "@/lib/permissions";
+import { Forbidden, assertGroup, assertGroupOpen, canCreateGroup, canManageGroup, canManageMembers, canUseBoard, groupRoleOf, isMainAdmin } from "@/lib/permissions";
 import { isDateStr, thaiDateLabel, todayStr } from "@/lib/daily";
 import { canModerate, canPostTo } from "@/lib/announcements";
 
@@ -70,10 +70,36 @@ export async function deleteGroup(groupId: string) {
   redirect("/groups");
 }
 
+/** Close (finish) a project: it becomes read-only. ผู้ดูแลหลัก or the group's หัวหน้าโปรเจ็ค. */
+export async function closeProject(groupId: string): Promise<ActionResult> {
+  const me = await requireUser();
+  await assertGroup(me, groupId, canManageGroup);
+  const g = await prisma.group.findUnique({ where: { id: groupId }, select: { name: true, closedAt: true } });
+  if (!g) return { ok: false, error: "ไม่พบกลุ่ม" };
+  if (g.closedAt) return { ok: true, id: groupId };
+  await prisma.group.update({ where: { id: groupId }, data: { closedAt: new Date(), closedById: me.id } });
+  await logActivity(me.id, "group.closed", `ปิดโปรเจ็ค ${q(g.name)}`, groupHref(groupId), groupId);
+  done();
+  return { ok: true, id: groupId };
+}
+
+export async function reopenProject(groupId: string): Promise<ActionResult> {
+  const me = await requireUser();
+  await assertGroup(me, groupId, canManageGroup);
+  const g = await prisma.group.findUnique({ where: { id: groupId }, select: { name: true, closedAt: true } });
+  if (!g) return { ok: false, error: "ไม่พบกลุ่ม" };
+  if (!g.closedAt) return { ok: true, id: groupId };
+  await prisma.group.update({ where: { id: groupId }, data: { closedAt: null, closedById: null } });
+  await logActivity(me.id, "group.reopened", `เปิดโปรเจ็ค ${q(g.name)} อีกครั้ง`, groupHref(groupId), groupId);
+  done();
+  return { ok: true, id: groupId };
+}
+
 /** Add someone to a group (they keep their other groups). หัวหน้า / รองหัวหน้า / ผู้ดูแลหลัก. */
 export async function addToGroup(userId: string, groupId: string) {
   const me = await requireUser();
   await assertGroup(me, groupId, canManageMembers);
+  await assertGroupOpen(groupId);
   const [user, group] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { name: true, role: true } }),
     prisma.group.findUnique({ where: { id: groupId }, select: { name: true } }),
@@ -92,6 +118,7 @@ export async function addToGroup(userId: string, groupId: string) {
 export async function removeFromGroup(userId: string, groupId: string) {
   const me = await requireUser();
   const myRole = await assertGroup(me, groupId, canManageMembers);
+  await assertGroupOpen(groupId);
   const m = await prisma.membership.findUnique({
     where: { userId_groupId: { userId, groupId } },
     include: { user: { select: { name: true } }, group: { select: { name: true } } },
@@ -112,6 +139,7 @@ export async function setMemberRole(userId: string, groupId: string, role: Group
   const me = await requireUser();
   const myRole = await groupRoleOf(me, groupId);
   if (!canManageGroup(myRole)) return { ok: false, error: "เฉพาะหัวหน้าโปรเจ็คหรือผู้ดูแลหลักเท่านั้น" };
+  await assertGroupOpen(groupId);
   if (role !== "DEPUTY" && role !== "MEMBER") return { ok: false, error: "หัวหน้าโปรเจ็คคือคนที่สร้างกลุ่ม เปลี่ยนไม่ได้" };
   const [target, group, m] = await Promise.all([
     prisma.user.findUnique({ where: { id: userId }, select: { name: true, role: true } }),
@@ -211,6 +239,7 @@ export async function createTask(input: {
 }): Promise<{ id: string } | undefined> {
   const me = await requireUser();
   await assertGroup(me, input.groupId, canUseBoard);
+  await assertGroupOpen(input.groupId);
   const title = input.title.trim();
   if (!title || !isStatus(input.status)) return;
   const last = await prisma.task.findFirst({
@@ -253,6 +282,7 @@ export async function setTaskAssignees(taskId: string, userIds: string[]): Promi
   const task = await prisma.task.findUnique({ where: { id: taskId }, select: { title: true, groupId: true, assignees: { select: { id: true } } } });
   if (!task) return { ok: false, error: "ไม่พบการ์ด" };
   await assertGroup(me, task.groupId, canUseBoard);
+  await assertGroupOpen(task.groupId);
   const next = await eligibleAssignees(task.groupId, userIds);
   const before = new Set(task.assignees.map((a) => a.id));
   await prisma.task.update({ where: { id: taskId }, data: { assignees: { set: next.map((id) => ({ id })) } } });
@@ -273,6 +303,7 @@ export async function addComment(taskId: string, content: string, withFiles = fa
   const task = await prisma.task.findUnique({ where: { id: taskId }, select: { title: true, groupId: true } });
   if (!task) return { ok: false, error: "ไม่พบการ์ด" };
   await assertGroup(me, task.groupId, canUseBoard);
+  await assertGroupOpen(task.groupId);
   const text = content.trim();
   if (!text && !withFiles) return { ok: false, error: "พิมพ์ความคิดเห็นหรือแนบไฟล์ก่อน" };
   if (text.length > 3000) return { ok: false, error: "ยาวเกิน 3,000 ตัวอักษร" };
@@ -285,17 +316,20 @@ export async function addComment(taskId: string, content: string, withFiles = fa
 /** Delete a comment: its author, or a ผู้ดูแลหลัก. */
 export async function deleteComment(id: string) {
   const me = await requireUser();
-  const c = await prisma.comment.findUnique({ where: { id }, select: { userId: true, attachments: { select: { storageKey: true } } } });
+  const c = await prisma.comment.findUnique({ where: { id }, select: { userId: true, task: { select: { groupId: true } }, attachments: { select: { storageKey: true } } } });
   if (!c) return;
+  await assertGroupOpen(c.task.groupId);
   if (c.userId !== me.id && !isMainAdmin(me)) throw new Forbidden("ลบได้เฉพาะความคิดเห็นของตัวเอง");
   await prisma.comment.delete({ where: { id } }); // cascades its attachment rows
   await removeFiles(c.attachments.map((a) => a.storageKey));
   done();
 }
 
+/** The card's group, refusing writes when that project is closed. */
 async function taskGroup(taskId: string) {
   const t = await prisma.task.findUnique({ where: { id: taskId }, select: { groupId: true } });
   if (!t) throw new Forbidden("ไม่พบการ์ด");
+  await assertGroupOpen(t.groupId);
   return t.groupId;
 }
 
@@ -319,7 +353,10 @@ export async function updateTask(
   const me = await requireUser();
   const from = await taskGroup(taskId);
   await assertGroup(me, from, canUseBoard);
-  if (data.groupId !== from) await assertGroup(me, data.groupId, canUseBoard); // moving to another group
+  if (data.groupId !== from) {
+    await assertGroup(me, data.groupId, canUseBoard); // moving to another group
+    await assertGroupOpen(data.groupId);
+  }
   const title = data.title.trim();
   if (!title) return;
   const task = await prisma.task.update({
@@ -352,6 +389,7 @@ export async function deleteTask(taskId: string) {
 export async function saveDailyLog(groupId: string, date: string, content: string): Promise<ActionResult> {
   const me = await requireUser();
   await assertGroup(me, groupId, canUseBoard);
+  await assertGroupOpen(groupId);
   if (!isDateStr(date)) return { ok: false, error: "วันที่ไม่ถูกต้อง" };
   if (date > todayStr()) return { ok: false, error: "เขียนล่วงหน้าไม่ได้" };
   const text = content.trim();
@@ -377,6 +415,7 @@ export async function deleteDailyLog(id: string) {
   const me = await requireUser();
   const log = await prisma.dailyLog.findUnique({ where: { id }, select: { userId: true, groupId: true } });
   if (!log) return;
+  await assertGroupOpen(log.groupId);
   if (log.userId !== me.id && !isMainAdmin(me)) throw new Forbidden("ลบได้เฉพาะบันทึกของตัวเอง");
   await prisma.dailyLog.delete({ where: { id } });
   done();
@@ -390,6 +429,9 @@ export async function saveAnnouncement(input: { id?: string; title: string; cont
   const content = input.content.trim();
   if (!title) return { ok: false, error: "กรุณาใส่หัวข้อ" };
   if (title.length > 200 || content.length > 10000) return { ok: false, error: "ข้อความยาวเกินไป" };
+  if (input.groupId && (await prisma.group.findUnique({ where: { id: input.groupId }, select: { closedAt: true } }))?.closedAt) {
+    return { ok: false, error: "โปรเจ็คนี้ปิดแล้ว ประกาศในกลุ่มนี้ไม่ได้" };
+  }
   if (!(await canPostTo(me, input.groupId))) return { ok: false, error: input.groupId ? "ประกาศในกลุ่มนี้ไม่ได้" : "ประกาศทั้งแล็บได้เฉพาะผู้ดูแลหลัก" };
 
   if (input.id) {

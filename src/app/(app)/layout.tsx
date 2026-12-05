@@ -13,7 +13,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const admin = isMainAdmin(me);
   const [groups, users, cookieStore, notifications, unread] = await Promise.all([
     prisma.group.findMany({
-      where: await visibleGroupsWhere(me),
+      where: { AND: [await visibleGroupsWhere(me), { closedAt: null }] }, // closed projects live on the groups page
       orderBy: { name: "asc" },
       select: { id: true, name: true, color: true, _count: { select: { memberships: true } } },
     }),

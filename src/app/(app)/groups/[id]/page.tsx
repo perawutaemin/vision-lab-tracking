@@ -4,6 +4,7 @@ import { NotebookPen, SquareKanban, Users } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { BackLink } from "@/components/BackLink";
 import { DeleteGroupButton } from "@/components/DeleteGroupButton";
+import { ClosedBanner, CloseProjectButton } from "@/components/ProjectStatus";
 import { GroupRoleSelect, RoleBadge } from "@/components/GroupRoles";
 import { KanbanBoard } from "@/components/KanbanBoard";
 import { AddMemberControl, RemoveFromGroupButton } from "@/components/Membership";
@@ -40,13 +41,17 @@ export default async function GroupPage({
     where: { id },
     include: {
       createdBy: { select: { id: true, name: true, avatarKey: true } },
+      closedBy: { select: { name: true } },
       memberships: { include: { user: { include: { _count: { select: { createdTasks: true, memberships: true } } } } } },
     },
   });
   if (!group) notFound();
 
-  const manageGroup = canManageGroup(myRole);
-  const manageMembers = canManageMembers(myRole);
+  const closed = !!group.closedAt;
+  const canCloseOrDelete = canManageGroup(myRole);
+  // A closed project is read-only: no role or membership changes either.
+  const manageGroup = canCloseOrDelete && !closed;
+  const manageMembers = canManageMembers(myRole) && !closed;
 
   // ผู้ดูแลหลัก are listed separately (they're in every group); a stored membership only carries their group role.
   const adminGroupRole = new Map(group.memberships.filter((m) => m.user.role === "ADMIN").map((m) => [m.userId, m.role as GroupRoleKey]));
@@ -92,9 +97,19 @@ export default async function GroupPage({
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <BackLink href="/groups" label={isMainAdmin(me) ? "กลุ่มวิจัยทั้งหมด" : "กลุ่มของฉัน"} />
-        {manageGroup && <DeleteGroupButton groupId={id} groupName={group.name} taskCount={board.tasks.length} memberCount={members.length} />}
+        {canCloseOrDelete && (
+          <div className="flex flex-wrap gap-2">
+            {!closed && <CloseProjectButton groupId={id} groupName={group.name} total={board.tasks.length} done={done} />}
+            <DeleteGroupButton groupId={id} groupName={group.name} taskCount={board.tasks.length} memberCount={members.length} />
+          </div>
+        )}
       </div>
 
+      {closed && (
+        <div className="mt-5">
+          <ClosedBanner groupId={id} closedAt={group.closedAt!.toISOString()} closedBy={group.closedBy?.name ?? null} canReopen={canCloseOrDelete} />
+        </div>
+      )}
       <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
@@ -165,7 +180,7 @@ export default async function GroupPage({
       </nav>
 
       {view === "board" ? (
-        <KanbanBoard {...board} groupId={id} me={{ id: me.id, name: me.name, avatarKey: me.avatarKey, isAdmin: isMainAdmin(me) }} />
+        <KanbanBoard {...board} groupId={id} readOnly={closed} me={{ id: me.id, name: me.name, avatarKey: me.avatarKey, isAdmin: isMainAdmin(me) }} />
       ) : view === "daily" ? (
         <DailyTab
           groupId={id}
@@ -174,6 +189,7 @@ export default async function GroupPage({
           people={members.map((m) => ({ id: m.id, name: m.name, avatarKey: m.avatarKey }))}
           month={month}
           date={date}
+          readOnly={closed}
         />
       ) : (
         <section className="card p-5">

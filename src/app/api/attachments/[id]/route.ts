@@ -50,6 +50,9 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
   if (!attachment) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const me = await authorizedFor(attachment.task.groupId);
   if (!me) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (attachment.task.groupId && (await prisma.group.findUnique({ where: { id: attachment.task.groupId }, select: { closedAt: true } }))?.closedAt) {
+    return NextResponse.json({ error: "โปรเจ็คนี้ปิดแล้ว ลบไฟล์ไม่ได้" }, { status: 403 });
+  }
   await prisma.attachment.delete({ where: { id } });
   await removeFiles([attachment.storageKey]);
   await logActivity(me.id, "attachment.deleted", `ลบไฟล์ ${q(attachment.filename)} จากการ์ด ${q(attachment.task.title)}`, groupHref(attachment.task.groupId), attachment.task.groupId);

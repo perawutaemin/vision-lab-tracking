@@ -19,6 +19,7 @@ export async function DailyTab({
   people,
   month: monthParam,
   date: dateParam,
+  readOnly = false,
 }: {
   groupId: string;
   me: { id: string };
@@ -27,6 +28,8 @@ export async function DailyTab({
   people: Person[];
   month?: string;
   date?: string;
+  /** Closed project: browse only. */
+  readOnly?: boolean;
 }) {
   const today = todayStr();
   const date = isDateStr(dateParam) ? dateParam : today;
@@ -138,7 +141,7 @@ export async function DailyTab({
         </div>
 
         <div className="shrink-0">
-          {date <= today ? (
+          {readOnly ? null : date <= today ? (
             <DailyEditor groupId={groupId} date={date} initial={mine?.content ?? ""} />
           ) : (
             <p className="rounded-xl bg-neutral-50 px-3 py-2 text-sm text-neutral-500 dark:bg-neutral-800/50">วันนี้ยังมาไม่ถึง เขียนล่วงหน้าไม่ได้</p>
@@ -148,7 +151,7 @@ export async function DailyTab({
         <div className="-mx-1 mt-3 min-h-0 flex-1 overflow-y-auto px-1">
           <DailyEntryList
             meId={me.id}
-            canModerate={isAdmin}
+            canModerate={isAdmin && !readOnly}
             entries={dayLogs.map((l) => ({
               id: l.id,
               userId: l.userId,
@@ -161,7 +164,7 @@ export async function DailyTab({
           />
         </div>
 
-        {missing.length > 0 && (
+        {missing.length > 0 && !readOnly && (
           <div className="mt-3 shrink-0 border-t border-neutral-100 pt-3 dark:border-neutral-800">
             <p className="mb-2 text-xs font-medium text-neutral-500">ยังไม่ได้เขียน ({missing.length})</p>
             {/* Faces only (names on hover) so a big group doesn't take several lines. */}

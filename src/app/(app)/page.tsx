@@ -24,8 +24,9 @@ export default async function DashboardPage() {
   const admin = isMainAdmin(me);
   // ผู้ดูแลหลัก see the whole lab; everyone else sees only their own groups.
   const ids = await visibleGroupIds(me);
-  const groupWhere = ids === "all" ? {} : { id: { in: ids } };
-  const taskWhere = ids === "all" ? {} : { groupId: { in: ids } };
+  // Closed (finished) projects are left out of the dashboard.
+  const groupWhere = ids === "all" ? { closedAt: null } : { id: { in: ids }, closedAt: null };
+  const taskWhere = ids === "all" ? { group: { closedAt: null } } : { groupId: { in: ids }, group: { closedAt: null } };
 
   const [memberCount, ungrouped, groups, byStatus, upcoming, recent] = await Promise.all([
     admin

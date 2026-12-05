@@ -42,6 +42,8 @@ type Props = {
   /** When set, the board is locked to this group. */
   groupId?: string;
   me: BoardMe;
+  /** Closed project: view only (no add/drag/edit). */
+  readOnly?: boolean;
 };
 
 type DragState = {
@@ -55,7 +57,7 @@ type DragState = {
   beforeId: string | null;
 };
 
-export function KanbanBoard({ tasks: initial, groups, groupId, me, members }: Props) {
+export function KanbanBoard({ tasks: initial, groups, groupId, me, members, readOnly = false }: Props) {
   const [tasks, setTasks] = useState(initial);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -95,7 +97,7 @@ export function KanbanBoard({ tasks: initial, groups, groupId, me, members }: Pr
 
   /** Pointer-based drag: mouse drags after 5px, touch drags after a 250ms long-press (so normal scrolling still works). */
   function onPointerDown(e: React.PointerEvent<HTMLElement>, task: BoardTask) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || readOnly) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const startX = e.clientX;
     const startY = e.clientY;
@@ -191,7 +193,7 @@ export function KanbanBoard({ tasks: initial, groups, groupId, me, members }: Pr
                 <span className={`h-2 w-2 rounded-full ${s.dot}`} />
                 <h2 className="text-sm font-medium">{s.label}</h2>
                 <span className="text-xs text-neutral-500">{items.length}</span>
-                <button
+                {!readOnly && <button
                   type="button"
                   onClick={() => setAddingIn(s.key)}
                   aria-label={`เพิ่มการ์ดใน ${s.label}`}
@@ -199,7 +201,7 @@ export function KanbanBoard({ tasks: initial, groups, groupId, me, members }: Pr
                   className="ml-auto rounded-md p-1 text-neutral-400 opacity-0 transition hover:bg-neutral-200 hover:text-neutral-700 focus:opacity-100 group-hover/col:opacity-100 dark:hover:bg-neutral-700 dark:hover:text-neutral-200"
                 >
                   <Plus size={15} />
-                </button>
+                </button>}
               </header>
 
               <div className="flex min-h-12 flex-col gap-2">
@@ -227,14 +229,14 @@ export function KanbanBoard({ tasks: initial, groups, groupId, me, members }: Pr
                 {isOver && drag?.beforeId === null && indicator}
               </div>
 
-              <AddCard
+              {!readOnly && <AddCard
                 status={s.key}
                 groupId={groupId}
                 groups={groups}
                 people={members}
                 open={addingIn === s.key}
                 onOpenChange={(o) => setAddingIn(o ? s.key : null)}
-              />
+              />}
             </section>
           );
         })}
@@ -250,7 +252,7 @@ export function KanbanBoard({ tasks: initial, groups, groupId, me, members }: Pr
       )}
 
       {editing && (
-        <TaskPeek key={editing.id} task={editing} me={me} people={members} onStatusChange={(st) => setStatus(editing.id, st)} onClose={() => setEditingId(null)} />
+        <TaskPeek key={editing.id} task={editing} me={me} people={members} readOnly={readOnly} onStatusChange={(st) => setStatus(editing.id, st)} onClose={() => setEditingId(null)} />
       )}
     </>
   );
@@ -558,7 +560,21 @@ function PropRow({ icon: Icon, label, children }: { icon: typeof Clock; label: s
  * Notion-style side peek: big editable title, a property table, free-form description and files.
  * Everything saves automatically (debounced) — no save button.
  */
-function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTask; me: BoardMe; people: Person[]; onStatusChange: (s: StatusKey) => void; onClose: () => void }) {
+function TaskPeek({
+  task,
+  me,
+  people,
+  readOnly,
+  onStatusChange,
+  onClose,
+}: {
+  task: BoardTask;
+  me: BoardMe;
+  people: Person[];
+  readOnly: boolean;
+  onStatusChange: (s: StatusKey) => void;
+  onClose: () => void;
+}) {
   const router = useRouter();
   const [assignees, setAssignees] = useState<string[]>(task.assignees.map((a) => a.id));
   const assigneeTimer = useRef<number | undefined>(undefined);
@@ -646,7 +662,7 @@ function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTa
             </span>
           )}
           <span className="ml-auto">{saveState === "saving" ? "กำลังบันทึก…" : saveState === "saved" ? "บันทึกแล้ว" : ""}</span>
-          <div className="relative">
+          {!readOnly && <div className="relative">
             <button type="button" onClick={() => setMenu((m) => !m)} aria-label="เมนู" className="rounded-lg p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
               <MoreHorizontal size={18} />
             </button>
@@ -664,7 +680,7 @@ function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTa
                 </button>
               </div>
             )}
-          </div>
+          </div>}
           <button type="button" onClick={close} aria-label="ปิด" className="rounded-lg p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-800">
             <X size={18} />
           </button>
@@ -673,6 +689,7 @@ function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTa
         <div className="flex-1 overflow-y-auto px-6 pb-10 pt-8 sm:px-10">
           <AutoTextarea
             value={title}
+            readOnly={readOnly}
             onChange={(e) => setTitle(e.target.value.replace(/\n/g, " "))}
             onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
             onBlur={() => !title.trim() && setTitle(task.title)}
@@ -686,6 +703,7 @@ function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTa
             <PropRow icon={CircleDot} label="สถานะ">
               <Select
                 value={task.status}
+                disabled={readOnly}
                 onChange={(v) => onStatusChange(v as StatusKey)}
                 searchable={false}
                 className="w-44"
@@ -702,7 +720,19 @@ function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTa
               </PropRow>
             )}
             <PropRow icon={UserCheck} label="ผู้รับผิดชอบ">
-              <AssigneePicker people={people} value={assignees} onChange={changeAssignees} />
+              {readOnly ? (
+                <span className="flex flex-wrap gap-1.5">
+                  {task.assignees.length === 0 && <span className="text-neutral-400">—</span>}
+                  {task.assignees.map((a) => (
+                    <span key={a.id} className="inline-flex items-center gap-1.5 rounded-full bg-neutral-100 py-0.5 pl-0.5 pr-2 dark:bg-neutral-800">
+                      <Avatar name={a.name} src={avatarUrl(a.avatarKey)} size="sm" />
+                      {a.name}
+                    </span>
+                  ))}
+                </span>
+              ) : (
+                <AssigneePicker people={people} value={assignees} onChange={changeAssignees} />
+              )}
             </PropRow>
             <PropRow icon={User} label="ผู้สร้าง">
               {task.createdBy ? (
@@ -724,10 +754,11 @@ function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTa
                 <input
                   type="date"
                   value={due}
+                  disabled={readOnly}
                   onChange={(e) => setDue(e.target.value)}
-                  className="rounded-lg bg-transparent px-2 py-1 text-sm outline-none hover:bg-neutral-100 focus:bg-neutral-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800"
+                  className="rounded-lg bg-transparent px-2 py-1 text-sm outline-none hover:bg-neutral-100 focus:bg-neutral-100 disabled:hover:bg-transparent dark:hover:bg-neutral-800 dark:focus:bg-neutral-800"
                 />
-                {due && (
+                {due && !readOnly && (
                   <button type="button" onClick={() => setDue("")} className="text-xs text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200">
                     ล้าง
                   </button>
@@ -741,14 +772,15 @@ function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTa
 
           <AutoTextarea
             value={description}
+            readOnly={readOnly}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="เขียนรายละเอียด หมายเหตุ ลิงก์ หรือ checklist…"
+            placeholder={readOnly ? "ไม่มีรายละเอียด" : "เขียนรายละเอียด หมายเหตุ ลิงก์ หรือ checklist…"}
             aria-label="รายละเอียด"
             className="min-h-24 text-[15px] leading-relaxed text-neutral-800 placeholder:text-neutral-400 dark:text-neutral-200"
           />
 
-          <Attachments taskId={task.id} attachments={task.attachments} />
-          <Comments taskId={task.id} comments={task.comments} me={me} />
+          <Attachments taskId={task.id} attachments={task.attachments} readOnly={readOnly} />
+          <Comments taskId={task.id} comments={task.comments} me={me} readOnly={readOnly} />
         </div>
       </aside>
       <ConfirmDialog

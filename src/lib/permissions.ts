@@ -50,3 +50,10 @@ export async function visibleGroupsWhere(u: Who) {
   const ids = await visibleGroupIds(u);
   return ids === "all" ? {} : { id: { in: ids } };
 }
+
+/** Closed (finished) projects are read-only: throws for any write into one. */
+export async function assertGroupOpen(groupId: string | null | undefined) {
+  if (!groupId) return;
+  const g = await prisma.group.findUnique({ where: { id: groupId }, select: { closedAt: true } });
+  if (g?.closedAt) throw new Forbidden("โปรเจ็คนี้ปิดแล้ว แก้ไขไม่ได้");
+}

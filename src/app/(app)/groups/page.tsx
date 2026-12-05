@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Lock } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 import { CreateGroupButton } from "@/components/CreateGroupDialog";
 import { RoleBadge } from "@/components/GroupRoles";
@@ -33,28 +34,10 @@ export default async function GroupsPage() {
     prisma.user.findMany({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, avatarKey: true } }),
   ]);
 
-  return (
-    <>
-      <PageHeader
-        title={isMainAdmin(me) ? "กลุ่มวิจัย" : "กลุ่มของฉัน"}
-        subtitle={`${groups.length} กลุ่ม · เลือกกลุ่มเพื่อดูกระดานงานและสมาชิก`}
-        action={
-          canCreateGroup(me) ? (
-            <CreateGroupButton
-              candidates={candidates.map((c) => ({ id: c.id, name: c.name, avatarKey: c.avatarKey, studentId: c.studentId, groupNames: c.memberships.map((m) => m.group.name) }))}
-            />
-          ) : undefined
-        }
-      />
+  const active = groups.filter((g) => !g.closedAt);
+  const closedList = groups.filter((g) => g.closedAt).sort((a, b) => b.closedAt!.getTime() - a.closedAt!.getTime());
 
-      {groups.length === 0 ? (
-        <div className="card px-6 py-16 text-center text-sm text-neutral-500">
-          ยังไม่ได้อยู่ในกลุ่มไหน
-          {canCreateGroup(me) ? " · สร้างกลุ่มใหม่ได้จากปุ่มด้านบน" : " · ให้หัวหน้าโปรเจ็คหรือผู้ดูแลหลักเพิ่มเข้ากลุ่ม"}
-        </div>
-      ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          {groups.map((g) => {
+  const renderCard = (g: (typeof groups)[number]) => {
             // ผู้ดูแลหลัก first (badge = their role in this group, if any), then everyone else by role.
             const adminRole = new Map(g.memberships.filter((m) => m.user.role === "ADMIN").map((m) => [m.userId, m.role]));
             const admins = mainAdmins.map((a) => ({
@@ -67,7 +50,11 @@ export default async function GroupsPage() {
               .map((m) => ({ user: m.user, badges: (m.role === "MEMBER" ? [] : [groupBadge(m.role)]) as BadgeRole[] }));
             const members = [...admins, ...others];
             return (
-              <Link key={g.id} href={`/groups/${g.id}`} className="card p-5 transition hover:border-neutral-300 dark:hover:border-neutral-700">
+              <Link
+                key={g.id}
+                href={`/groups/${g.id}`}
+                className={`card p-5 transition hover:border-neutral-300 dark:hover:border-neutral-700 ${g.closedAt ? "bg-neutral-50 opacity-75 hover:opacity-100 dark:bg-neutral-900/60" : ""}`}
+              >
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
@@ -76,7 +63,13 @@ export default async function GroupsPage() {
                     </div>
                     {g.description && <p className="mt-1 text-sm text-neutral-500">{g.description}</p>}
                   </div>
-                  <span className="shrink-0 text-xs text-neutral-500">{g._count.tasks} งาน</span>
+                  {g.closedAt ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-neutral-200/80 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                      <Lock size={11} /> ปิดแล้ว
+                    </span>
+                  ) : (
+                    <span className="shrink-0 text-xs text-neutral-500">{g._count.tasks} งาน</span>
+                  )}
                 </div>
                 <ul className="mt-4 space-y-2">
                   {members.slice(0, 6).map(({ user: m, badges }) => (
@@ -93,8 +86,43 @@ export default async function GroupsPage() {
                 </ul>
               </Link>
             );
-          })}
+  };
+
+  return (
+    <>
+      <PageHeader
+        title={isMainAdmin(me) ? "กลุ่มวิจัย" : "กลุ่มของฉัน"}
+        subtitle={`${active.length} โปรเจ็คที่กำลังดำเนินการ${closedList.length ? ` · ปิดแล้ว ${closedList.length}` : ""}`}
+        action={
+          canCreateGroup(me) ? (
+            <CreateGroupButton
+              candidates={candidates.map((c) => ({ id: c.id, name: c.name, avatarKey: c.avatarKey, studentId: c.studentId, groupNames: c.memberships.map((m) => m.group.name) }))}
+            />
+          ) : undefined
+        }
+      />
+
+      {groups.length === 0 ? (
+        <div className="card px-6 py-16 text-center text-sm text-neutral-500">
+          ยังไม่ได้อยู่ในกลุ่มไหน
+          {canCreateGroup(me) ? " · สร้างกลุ่มใหม่ได้จากปุ่มด้านบน" : " · ให้หัวหน้าโปรเจ็คหรือผู้ดูแลหลักเพิ่มเข้ากลุ่ม"}
         </div>
+      ) : (
+        <>
+          {active.length > 0 ? (
+            <div className="grid gap-3 md:grid-cols-2">{active.map(renderCard)}</div>
+          ) : (
+            <p className="card px-6 py-10 text-center text-sm text-neutral-500">ไม่มีโปรเจ็คที่กำลังดำเนินการ</p>
+          )}
+          {closedList.length > 0 && (
+            <section className="mt-10">
+              <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-neutral-500">
+                <Lock size={15} /> ปิดโปรเจ็คแล้ว ({closedList.length})
+              </h2>
+              <div className="grid gap-3 md:grid-cols-2">{closedList.map(renderCard)}</div>
+            </section>
+          )}
+        </>
       )}
     </>
   );

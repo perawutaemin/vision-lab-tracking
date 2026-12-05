@@ -34,7 +34,7 @@ function FileIcon({ mime, name }: { mime: string; name: string }) {
   return <File size={18} />;
 }
 
-export function Attachments({ taskId, attachments }: { taskId: string; attachments: AttachmentInfo[] }) {
+export function Attachments({ taskId, attachments, readOnly = false }: { taskId: string; attachments: AttachmentInfo[]; readOnly?: boolean }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -86,7 +86,7 @@ export function Attachments({ taskId, attachments }: { taskId: string; attachmen
     <section
       className="mt-5"
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes("Files")) return;
+        if (readOnly || !e.dataTransfer.types.includes("Files")) return;
         e.preventDefault();
         setDragOver(true);
       }}
@@ -104,16 +104,18 @@ export function Attachments({ taskId, attachments }: { taskId: string; attachmen
           ไฟล์แนบ
           {attachments.length > 0 && <span className="text-neutral-400">({attachments.length})</span>}
         </h3>
-        <button type="button" onClick={() => inputRef.current?.click()} disabled={uploading} className="btn-ghost h-8 px-3 text-xs">
+        {!readOnly && <button type="button" onClick={() => inputRef.current?.click()} disabled={uploading} className="btn-ghost h-8 px-3 text-xs">
           {uploading ? <Loader2 size={14} className="animate-spin" /> : <UploadCloud size={14} />}
           {uploading ? "กำลังอัปโหลด…" : "แนบไฟล์"}
-        </button>
+        </button>}
         <input ref={inputRef} type="file" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
       </div>
 
       {error && <p className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
 
-      {attachments.length === 0 ? (
+      {attachments.length === 0 && readOnly ? (
+        <p className="text-sm text-neutral-400">ไม่มีไฟล์แนบ</p>
+      ) : attachments.length === 0 ? (
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
@@ -141,7 +143,7 @@ export function Attachments({ taskId, attachments }: { taskId: string; attachmen
                     <a href={attachmentUrl(a.id, true)} title="ดาวน์โหลด" className="rounded-lg bg-white/90 p-1.5 text-neutral-800 hover:bg-white">
                       <Download size={14} />
                     </a>
-                    <button type="button" title="ลบไฟล์" disabled={deleting === a.id} onClick={() => setToDelete(a)} className="rounded-lg bg-white/90 p-1.5 text-red-600 hover:bg-white">
+                    <button type="button" title="ลบไฟล์" hidden={readOnly} disabled={deleting === a.id} onClick={() => setToDelete(a)} className="rounded-lg bg-white/90 p-1.5 text-red-600 hover:bg-white">
                       {deleting === a.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                     </button>
                   </div>
@@ -167,7 +169,7 @@ export function Attachments({ taskId, attachments }: { taskId: string; attachmen
                   <a href={attachmentUrl(a.id, true)} title="ดาวน์โหลด" className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-neutral-100">
                     <Download size={16} />
                   </a>
-                  <button type="button" title="ลบไฟล์" disabled={deleting === a.id} onClick={() => setToDelete(a)} className="rounded-lg p-2 text-neutral-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10">
+                  <button type="button" title="ลบไฟล์" hidden={readOnly} disabled={deleting === a.id} onClick={() => setToDelete(a)} className="rounded-lg p-2 text-neutral-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10">
                     {deleting === a.id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                   </button>
                 </li>

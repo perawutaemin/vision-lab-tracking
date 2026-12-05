@@ -16,6 +16,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!task) return NextResponse.json({ error: "ไม่พบการ์ด" }, { status: 404 });
   const allowed = task.groupId ? canUseBoard(await groupRoleOf(user, task.groupId)) : isMainAdmin(user);
   if (!allowed) return NextResponse.json({ error: "ไม่มีสิทธิ์แนบไฟล์ในการ์ดนี้" }, { status: 403 });
+  if (task.groupId && (await prisma.group.findUnique({ where: { id: task.groupId }, select: { closedAt: true } }))?.closedAt) {
+    return NextResponse.json({ error: "โปรเจ็คนี้ปิดแล้ว แนบไฟล์ไม่ได้" }, { status: 403 });
+  }
 
   let form: FormData;
   try {

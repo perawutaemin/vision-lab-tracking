@@ -56,7 +56,17 @@ function CommentFiles({ files }: { files: CommentFile[] }) {
 }
 
 /** Comment thread on a card: list + composer (text, files, pasted screenshots). */
-export function Comments({ taskId, comments, me }: { taskId: string; comments: CommentInfo[]; me: { id: string; name: string; avatarKey: string | null; isAdmin: boolean } }) {
+export function Comments({
+  taskId,
+  comments,
+  me,
+  readOnly = false,
+}: {
+  taskId: string;
+  comments: CommentInfo[];
+  me: { id: string; name: string; avatarKey: string | null; isAdmin: boolean };
+  readOnly?: boolean;
+}) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -121,7 +131,7 @@ export function Comments({ taskId, comments, me }: { taskId: string; comments: C
                 <p className="flex items-baseline gap-2 text-xs">
                   <span className="font-medium text-neutral-800 dark:text-neutral-200">{c.user?.name ?? "ผู้ใช้ที่ถูกลบ"}</span>
                   <span className="text-neutral-400">{relativeTime(c.createdAt)}</span>
-                  {(mine || me.isAdmin) && (
+                  {(mine || me.isAdmin) && !readOnly && (
                     <button
                       type="button"
                       disabled={deleting === c.id}
@@ -142,6 +152,9 @@ export function Comments({ taskId, comments, me }: { taskId: string; comments: C
       </ul>
 
       {/* Composer */}
+      {readOnly ? (
+        comments.length === 0 && <p className="text-sm text-neutral-400">ไม่มีความคิดเห็น</p>
+      ) : (
       <div className="mt-3 flex items-start gap-2.5">
         <Avatar name={me.name} src={avatarSrc(me.avatarKey)} size="sm" />
         <div
@@ -215,6 +228,7 @@ export function Comments({ taskId, comments, me }: { taskId: string; comments: C
           </div>
         </div>
       </div>
+      )}
       {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
 
       <ConfirmDialog

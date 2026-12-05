@@ -21,6 +21,7 @@ model User {
   activities   Activity[]
   memberships  Membership[]
   createdGroups Group[]     @relation("GroupCreatedBy")
+  closedGroups Group[]      @relation("GroupClosedBy")
   dailyLogs    DailyLog[]
   comments     Comment[]
   assignedTasks Task[]       @relation("TaskAssignees")
@@ -38,6 +39,10 @@ model Group {
   /// หัวหน้าโปรเจ็ค = whoever created the group (fixed).
   createdById String?
   createdBy   User?    @relation("GroupCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  /// Set when the project is closed (finished): the group becomes read-only. Null = active.
+  closedAt    DateTime?
+  closedById  String?
+  closedBy    User?    @relation("GroupClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
   memberships Membership[]
   tasks       Task[]
   dailyLogs   DailyLog[]
