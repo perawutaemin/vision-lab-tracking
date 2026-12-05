@@ -6,6 +6,7 @@ import { STATUSES, avatarUrl, groupColor, type StatusKey } from "@/lib/ui";
 import { CalendarDays, CircleDot, Clock, Loader2, MoreHorizontal, Paperclip, Plus, Trash2, User, Users, X } from "lucide-react";
 import { Attachments, attachmentUrl, isPreviewableImage, type AttachmentInfo } from "./Attachments";
 import { Avatar } from "./Avatar";
+import { Modal } from "./Modal";
 import { Select, type SelectOption } from "./Select";
 
 export type BoardTask = {
@@ -288,10 +289,7 @@ function CardBody({ task: t, showGroup }: { task: BoardTask; showGroup: boolean 
   );
 }
 
-/**
- * Notion-style quick add: an empty card you type into. Enter creates it and leaves a fresh one for
- * the next card; Esc (or clicking away with nothing typed) closes.
- */
+/** "＋ เพิ่มการ์ด" under a column, and the popup it opens (also opened from the column header +). */
 function AddCard({
   status,
   groupId,
@@ -305,73 +303,105 @@ function AddCard({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const [title, setTitle] = useState("");
-  const [group, setGroup] = useState(groupId ?? "");
-  const [pending, startTransition] = useTransition();
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    if (open) requestAnimationFrame(() => inputRef.current?.focus());
-  }, [open]);
-
-  function create(keepOpen: boolean) {
-    const text = title.trim();
-    if (!text) return onOpenChange(keepOpen);
-    setTitle("");
-    startTransition(async () => {
-      await createTask({ title: text, status, groupId: group || null, assigneeId: null });
-    });
-    if (keepOpen) requestAnimationFrame(() => inputRef.current?.focus());
-    else onOpenChange(false);
-  }
-
-  if (!open)
-    return (
+  return (
+    <>
       <button
         onClick={() => onOpenChange(true)}
         className="mt-2 flex items-center gap-1.5 rounded-lg px-2 py-2 text-left text-sm text-neutral-500 transition hover:bg-neutral-200/70 hover:text-neutral-800 dark:hover:bg-neutral-700/50 dark:hover:text-neutral-200"
       >
         <Plus size={15} /> เพิ่มการ์ด
       </button>
-    );
+      {open && <CreateCardDialog status={status} groupId={groupId} groups={groups} onClose={() => onOpenChange(false)} />}
+    </>
+  );
+}
+
+function CreateCardDialog({ status: initialStatus, groupId, groups, onClose }: { status: StatusKey; groupId?: string; groups: Option[]; onClose: () => void }) {
+  const [title, setTitle] = useState("");
+  const [status, setStatusValue] = useState<StatusKey>(initialStatus);
+  const [group, setGroup] = useState(groupId ?? "");
+  const [due, setDue] = useState("");
+  const [description, setDescription] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  function submit() {
+    if (!title.trim()) return setError("กรุณาใส่ชื่อการ์ด");
+    if (!groupId && !group) return setError("กรุณาเลือกกลุ่ม");
+    setError(null);
+    startTransition(async () => {
+      await createTask({ title, status, groupId: group || null, assigneeId: null, description, dueDate: due || null });
+      onClose();
+    });
+  }
 
   return (
-    <div className="mt-2 rounded-xl border border-neutral-200 bg-white p-3 shadow-sm ring-2 ring-brand-blue/30 dark:border-neutral-700 dark:bg-neutral-900">
-      <textarea
-        ref={inputRef}
-        value={title}
-        rows={1}
-        onChange={(e) => {
-          setTitle(e.target.value);
-          e.target.style.height = "auto";
-          e.target.style.height = `${e.target.scrollHeight}px`;
+    <Modal open onClose={onClose} locked={pending} title="เพิ่มการ์ด" icon={<Plus size={20} />} wide>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
         }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            create(true);
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            setTitle("");
-            onOpenChange(false);
-          }
-        }}
-        onBlur={(e) => {
-          // Clicking the group picker shouldn't close the card.
-          if (e.relatedTarget && e.currentTarget.parentElement?.contains(e.relatedTarget as Node)) return;
-          create(false);
-        }}
-        placeholder="พิมพ์ชื่อการ์ด…"
-        className="block w-full resize-none overflow-hidden bg-transparent text-sm leading-snug outline-none placeholder:text-neutral-400"
-      />
-      {!groupId && (
-        <Select value={group} onChange={setGroup} placeholder="เลือกกลุ่ม" options={groupOptions(groups)} className="mt-2" />
-      )}
-      <p className="mt-2 flex items-center justify-between text-[11px] text-neutral-400">
-        <span>Enter เพื่อเพิ่ม · Esc เพื่อปิด</span>
-        {pending && <Loader2 size={12} className="animate-spin" />}
-      </p>
-    </div>
+      >
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="ชื่อการ์ด"
+          aria-label="ชื่อการ์ด"
+          maxLength={200}
+          className="w-full bg-transparent text-2xl font-bold outline-none placeholder:text-neutral-300"
+        />
+
+        <div className="mt-4 space-y-0.5">
+          <PropRow icon={CircleDot} label="สถานะ">
+            <Select
+              value={status}
+              onChange={(v) => setStatusValue(v as StatusKey)}
+              searchable={false}
+              className="w-44"
+              aria-label="สถานะ"
+              options={STATUSES.map((st) => ({ value: st.key, label: st.label, dot: st.dot }))}
+            />
+          </PropRow>
+          {!groupId && (
+            <PropRow icon={Users} label="กลุ่ม">
+              <Select value={group} onChange={setGroup} placeholder="เลือกกลุ่ม" className="w-56" options={groupOptions(groups).filter((o) => o.value)} />
+            </PropRow>
+          )}
+          <PropRow icon={CalendarDays} label="กำหนดส่ง">
+            <input
+              type="date"
+              value={due}
+              onChange={(e) => setDue(e.target.value)}
+              className="rounded-lg bg-transparent px-2 py-1 text-sm outline-none hover:bg-neutral-100 focus:bg-neutral-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800"
+            />
+          </PropRow>
+        </div>
+
+        <hr className="my-4 border-neutral-100 dark:border-neutral-800" />
+
+        <AutoTextarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit();
+          }}
+          placeholder="รายละเอียด (ไม่บังคับ)"
+          aria-label="รายละเอียด"
+          className="min-h-20 text-[15px] leading-relaxed placeholder:text-neutral-400"
+        />
+
+        {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" onClick={onClose} disabled={pending} className="btn-ghost">ยกเลิก</button>
+          <button disabled={pending || !title.trim()} className="btn">
+            {pending ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
+            สร้างการ์ด
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

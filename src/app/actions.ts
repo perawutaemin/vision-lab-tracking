@@ -188,7 +188,14 @@ export async function setUserRole(userId: string, next: UserRoleKey): Promise<Ac
 
 // ---------- Tasks (anyone in the group) ----------
 
-export async function createTask(input: { title: string; status: string; groupId: string | null; assigneeId: string | null }) {
+export async function createTask(input: {
+  title: string;
+  status: string;
+  groupId: string | null;
+  assigneeId: string | null;
+  description?: string | null;
+  dueDate?: string | null;
+}) {
   const me = await requireUser();
   await assertGroup(me, input.groupId, canUseBoard);
   const title = input.title.trim();
@@ -205,6 +212,8 @@ export async function createTask(input: { title: string; status: string; groupId
       position: (last?.position ?? 0) + 1,
       groupId: input.groupId,
       assigneeId: input.assigneeId,
+      description: input.description?.trim() || null,
+      dueDate: input.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(input.dueDate) ? new Date(input.dueDate) : null,
       createdById: me.id,
     },
   });
