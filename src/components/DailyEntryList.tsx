@@ -80,7 +80,7 @@ export function DailyEntryList({ entries, meId, canModerate }: { entries: DailyE
                 </button>
                 {canModerate && !isMine && (
                   <span className="opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
-                    <DeleteDailyButton id={e.id} />
+                    <DeleteDailyButton id={e.id} name={e.name} />
                   </span>
                 )}
               </div>

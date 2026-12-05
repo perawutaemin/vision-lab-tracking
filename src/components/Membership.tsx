@@ -86,6 +86,7 @@ export function RemoveFromGroupButton({
         {label}
       </button>
       <Modal
+        danger
         open={open}
         onClose={() => setOpen(false)}
         locked={pending}

@@ -7,6 +7,7 @@ import { addComment, deleteComment } from "@/app/actions";
 import { relativeTime } from "@/lib/ui";
 import { attachmentUrl, formatBytes, isPreviewableImage } from "./Attachments";
 import { Avatar } from "./Avatar";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 type CommentFile = { id: string; filename: string; mimeType: string; size: number };
 
@@ -63,6 +64,7 @@ export function Comments({ taskId, comments, me }: { taskId: string; comments: C
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<CommentInfo | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   // One preview URL per picked image, released when the list changes.
   const previews = useMemo(() => files.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : null)), [files]);
@@ -123,14 +125,7 @@ export function Comments({ taskId, comments, me }: { taskId: string; comments: C
                     <button
                       type="button"
                       disabled={deleting === c.id}
-                      onClick={() => {
-                        setDeleting(c.id);
-                        startTransition(async () => {
-                          await deleteComment(c.id);
-                          setDeleting(null);
-                          router.refresh();
-                        });
-                      }}
+                      onClick={() => setToDelete(c)}
                       title="ลบความคิดเห็น"
                       className="ml-auto rounded p-0.5 text-neutral-400 opacity-0 transition hover:text-red-600 focus:opacity-100 group-hover:opacity-100"
                     >
@@ -221,6 +216,28 @@ export function Comments({ taskId, comments, me }: { taskId: string; comments: C
         </div>
       </div>
       {error && <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-300">{error}</p>}
+
+      <ConfirmDialog
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        onConfirm={async () => {
+          if (!toDelete) return;
+          setDeleting(toDelete.id);
+          await deleteComment(toDelete.id);
+          setDeleting(null);
+          router.refresh();
+        }}
+        title="ลบความคิดเห็นนี้?"
+        description={toDelete?.attachments.length ? `ไฟล์ที่แนบในความคิดเห็น ${toDelete.attachments.length} ไฟล์จะถูกลบด้วย การลบนี้ย้อนกลับไม่ได้` : undefined}
+        confirmLabel="ลบความคิดเห็น"
+      >
+        {toDelete && (
+          <>
+            <p className="text-xs text-neutral-500">{toDelete.user?.name ?? "ผู้ใช้ที่ถูกลบ"}</p>
+            <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap">{toDelete.content || `(ไฟล์ ${toDelete.attachments.length} ไฟล์)`}</p>
+          </>
+        )}
+      </ConfirmDialog>
     </section>
   );
 }

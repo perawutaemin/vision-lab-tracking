@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, PenLine, Plus, Trash2 } from "lucide-react";
 import { deleteDailyLog, saveDailyLog } from "@/app/actions";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 /** My own Daily entry for one group and day. */
 export function DailyEditor({ groupId, date, initial }: { groupId: string; date: string; initial: string }) {
@@ -12,6 +13,7 @@ export function DailyEditor({ groupId, date, initial }: { groupId: string; date:
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, startTransition] = useTransition();
 
   // Switching day: show that day's entry.
@@ -92,7 +94,7 @@ export function DailyEditor({ groupId, date, initial }: { groupId: string; date:
         <span className="text-[11px] text-neutral-400">⌘/Ctrl + Enter บันทึก · Esc ปิด</span>
         <div className="flex gap-2">
           {initial && (
-            <button type="button" disabled={pending} onClick={() => save("")} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10">
+            <button type="button" disabled={pending} onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10">
               <Trash2 size={13} /> ลบ
             </button>
           )}
@@ -105,32 +107,44 @@ export function DailyEditor({ groupId, date, initial }: { groupId: string; date:
           </button>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={async () => {
+          const res = await saveDailyLog(groupId, date, "");
+          if (!res.ok) return setError(res.error);
+          setEditing(false);
+          router.refresh();
+        }}
+        title="ลบ Daily ของวันนี้?"
+        confirmLabel="ลบ Daily"
+      >
+        <p className="line-clamp-4 whitespace-pre-wrap">{initial}</p>
+      </ConfirmDialog>
     </form>
   );
 }
 
 /** ผู้ดูแลหลัก removing someone else's entry. */
-export function DeleteDailyButton({ id }: { id: string }) {
+export function DeleteDailyButton({ id, name }: { id: string; name?: string }) {
   const router = useRouter();
   const [confirm, setConfirm] = useState(false);
-  const [pending, startTransition] = useTransition();
-  return confirm ? (
-    <span className="inline-flex items-center gap-1 text-xs">
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => startTransition(async () => { await deleteDailyLog(id); router.refresh(); })}
-        className="rounded-full bg-red-600 px-2.5 py-1 font-medium text-white hover:bg-red-700"
-      >
-        {pending ? "กำลังลบ…" : "ยืนยันลบ"}
+  return (
+    <>
+      <button type="button" onClick={() => setConfirm(true)} title="ลบบันทึกนี้" className="rounded-lg p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10">
+        <Trash2 size={14} />
       </button>
-      <button type="button" onClick={() => setConfirm(false)} className="rounded-full px-2 py-1 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800">
-        ยกเลิก
-      </button>
-    </span>
-  ) : (
-    <button type="button" onClick={() => setConfirm(true)} title="ลบบันทึกนี้" className="rounded-lg p-1.5 text-neutral-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10">
-      <Trash2 size={14} />
-    </button>
+      <ConfirmDialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        onConfirm={async () => {
+          await deleteDailyLog(id);
+          router.refresh();
+        }}
+        title="ลบ Daily นี้?"
+        description={name ? `บันทึกของ ${name} จะถูกลบ การลบนี้ย้อนกลับไม่ได้` : undefined}
+        confirmLabel="ลบ Daily"
+      />
+    </>
   );
 }

@@ -14,9 +14,11 @@ type Props = {
   /** Prevent closing (e.g. while saving). */
   locked?: boolean;
   wide?: boolean;
+  /** Red icon for destructive confirmations. */
+  danger?: boolean;
 };
 
-export function Modal({ open, onClose, title, description, icon, children, locked, wide }: Props) {
+export function Modal({ open, onClose, title, description, icon, children, locked, wide, danger }: Props) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -47,7 +49,13 @@ export function Modal({ open, onClose, title, description, icon, children, locke
       >
         <div className="mb-5 flex items-start gap-3">
           {icon && (
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-blue/10 text-brand-blue">{icon}</span>
+            <span
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
+                danger ? "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-400" : "bg-brand-blue/10 text-brand-blue"
+              }`}
+            >
+              {icon}
+            </span>
           )}
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-lg font-semibold">{title}</h2>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Megaphone, MoreHorizontal, Pencil, Pin, PinOff, Plus, Trash2 } from "lucide-react";
 import { deleteAnnouncement, markAnnouncementsRead, saveAnnouncement, setAnnouncementPinned } from "@/app/actions";
 import { groupColor } from "@/lib/ui";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Field, Modal } from "./Modal";
 import { Select } from "./Select";
 
@@ -136,10 +137,7 @@ export function AnnouncementMenu({ announcement, canLab, groups }: { announcemen
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) {
-        setOpen(false);
-        setConfirmDelete(false);
-      }
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
@@ -171,28 +169,24 @@ export function AnnouncementMenu({ announcement, canLab, groups }: { announcemen
           <button type="button" className={item} onClick={() => { setOpen(false); setEditing(true); }}>
             <Pencil size={15} /> แก้ไข
           </button>
-          {confirmDelete ? (
-            <button
-              type="button"
-              className="flex w-full items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700"
-              onClick={() => {
-                setOpen(false);
-                startTransition(async () => {
-                  await deleteAnnouncement(announcement.id);
-                  router.refresh();
-                });
-              }}
-            >
-              <Trash2 size={15} /> ยืนยันลบ
-            </button>
-          ) : (
-            <button type="button" className={`${item} text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10`} onClick={() => setConfirmDelete(true)}>
-              <Trash2 size={15} /> ลบ
-            </button>
-          )}
+          <button type="button" className={`${item} text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10`} onClick={() => { setOpen(false); setConfirmDelete(true); }}>
+            <Trash2 size={15} /> ลบ
+          </button>
         </div>
       )}
       {editing && <AnnouncementDialog open onClose={() => setEditing(false)} canLab={canLab} groups={groups} initial={announcement} />}
+      <ConfirmDialog
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={async () => {
+          await deleteAnnouncement(announcement.id);
+          router.refresh();
+        }}
+        title="ลบประกาศนี้?"
+        confirmLabel="ลบประกาศ"
+      >
+        <p className="font-medium">{announcement.title}</p>
+      </ConfirmDialog>
     </div>
   );
 }

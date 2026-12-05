@@ -10,6 +10,7 @@ import { AssigneePicker, type Person } from "./AssigneePicker";
 import { Attachments, attachmentUrl, formatBytes, isPreviewableImage, type AttachmentInfo } from "./Attachments";
 import { Comments, type CommentInfo } from "./Comments";
 import { Avatar } from "./Avatar";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Modal } from "./Modal";
 import { Select, type SelectOption } from "./Select";
 
@@ -590,7 +591,6 @@ function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTa
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [menu, setMenu] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [, startTransition] = useTransition();
   const first = useRef(true);
   const latest = useRef({ title, description, due });
   latest.current = { title, description, due };
@@ -621,7 +621,12 @@ function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTa
   }
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    // If a popup is open on top of the panel (confirm delete, etc.), Esc closes only that popup.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (document.querySelectorAll('[aria-modal="true"]').length > 1) return;
+      close();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
@@ -647,19 +652,16 @@ function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTa
             </button>
             {menu && (
               <div className="absolute right-0 top-full z-10 mt-1 w-48 rounded-xl border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-                {confirmDelete ? (
-                  <button
-                    type="button"
-                    onClick={() => startTransition(async () => { await deleteTask(task.id); onClose(); })}
-                    className="flex w-full items-center gap-2 rounded-lg bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700"
-                  >
-                    <Trash2 size={15} /> ยืนยันลบการ์ด
-                  </button>
-                ) : (
-                  <button type="button" onClick={() => setConfirmDelete(true)} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10">
-                    <Trash2 size={15} /> ลบการ์ด
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenu(false);
+                    setConfirmDelete(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10"
+                >
+                  <Trash2 size={15} /> ลบการ์ด
+                </button>
               </div>
             )}
           </div>
@@ -749,6 +751,22 @@ function TaskPeek({ task, me, people, onStatusChange, onClose }: { task: BoardTa
           <Comments taskId={task.id} comments={task.comments} me={me} />
         </div>
       </aside>
+      <ConfirmDialog
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={async () => {
+          await deleteTask(task.id);
+          onClose();
+        }}
+        title="ลบการ์ดนี้?"
+        description="ไฟล์แนบและความคิดเห็นในการ์ดจะถูกลบไปด้วย การลบนี้ย้อนกลับไม่ได้"
+        confirmLabel="ลบการ์ด"
+      >
+        <p className="font-medium">{task.title}</p>
+        <p className="mt-0.5 text-xs text-neutral-500">
+          ไฟล์แนบ {task.attachments.length} · ความคิดเห็น {task.comments.length}
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

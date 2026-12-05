@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { Download, File, FileArchive, FileSpreadsheet, FileText, Loader2, Paperclip, Trash2, UploadCloud } from "lucide-react";
 
 export type AttachmentInfo = {
@@ -38,6 +39,7 @@ export function Attachments({ taskId, attachments }: { taskId: string; attachmen
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<AttachmentInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState(false);
 
@@ -139,7 +141,7 @@ export function Attachments({ taskId, attachments }: { taskId: string; attachmen
                     <a href={attachmentUrl(a.id, true)} title="ดาวน์โหลด" className="rounded-lg bg-white/90 p-1.5 text-neutral-800 hover:bg-white">
                       <Download size={14} />
                     </a>
-                    <button type="button" title="ลบไฟล์" disabled={deleting === a.id} onClick={() => remove(a.id)} className="rounded-lg bg-white/90 p-1.5 text-red-600 hover:bg-white">
+                    <button type="button" title="ลบไฟล์" disabled={deleting === a.id} onClick={() => setToDelete(a)} className="rounded-lg bg-white/90 p-1.5 text-red-600 hover:bg-white">
                       {deleting === a.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                     </button>
                   </div>
@@ -165,7 +167,7 @@ export function Attachments({ taskId, attachments }: { taskId: string; attachmen
                   <a href={attachmentUrl(a.id, true)} title="ดาวน์โหลด" className="rounded-lg p-2 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-neutral-100">
                     <Download size={16} />
                   </a>
-                  <button type="button" title="ลบไฟล์" disabled={deleting === a.id} onClick={() => remove(a.id)} className="rounded-lg p-2 text-neutral-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10">
+                  <button type="button" title="ลบไฟล์" disabled={deleting === a.id} onClick={() => setToDelete(a)} className="rounded-lg p-2 text-neutral-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10">
                     {deleting === a.id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                   </button>
                 </li>
@@ -174,6 +176,21 @@ export function Attachments({ taskId, attachments }: { taskId: string; attachmen
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        onConfirm={async () => {
+          if (toDelete) await remove(toDelete.id);
+        }}
+        title="ลบไฟล์นี้?"
+        confirmLabel="ลบไฟล์"
+      >
+        {toDelete && (
+          <p className="truncate">
+            {toDelete.filename} <span className="text-xs text-neutral-500">· {formatBytes(toDelete.size)}</span>
+          </p>
+        )}
+      </ConfirmDialog>
     </section>
   );
 }
