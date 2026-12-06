@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronsUpDown,
+  GripVertical,
   LayoutDashboard,
   Megaphone,
   KeyRound,
@@ -108,7 +109,7 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, orde
               {...navSort.bind(href)}
               title={mini ? label : undefined}
               aria-current={active ? "page" : undefined}
-              className={`relative flex h-10 select-none items-center gap-3 rounded-xl text-sm transition ${mini ? "w-10 justify-center" : "px-3"} ${dragging(href, navSort.dragKey)} ${
+              className={`group/item relative flex h-10 select-none items-center gap-3 rounded-xl text-sm transition ${mini ? "w-10 justify-center" : "px-3"} ${dragging(href, navSort.dragKey)} ${
                 active
                   ? "bg-white font-medium text-neutral-900 shadow-sm ring-1 ring-neutral-200/80 dark:bg-neutral-800 dark:text-white dark:ring-neutral-700"
                   : "text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800/70 dark:hover:text-neutral-100"
@@ -120,6 +121,7 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, orde
               {!mini && <span className="flex-1 truncate">{label}</span>}
               {/* Unread announcements: a dot, no number */}
               {!mini && alert && !!badge && <span aria-label="มีประกาศใหม่" className="h-2 w-2 shrink-0 rounded-full bg-brand-blue" />}
+              {!mini && <DragHandle active={navSort.dragKey === href} />}
             </Link>
           );
         })}
@@ -162,7 +164,7 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, orde
                       key={g.id}
                       href={`/groups/${g.id}`}
                       {...groupSort.bind(g.id)}
-                      className={`group flex h-9 select-none items-center gap-3 rounded-xl px-3 text-sm transition ${dragging(g.id, groupSort.dragKey)} ${
+                      className={`group/item flex h-9 select-none items-center gap-3 rounded-xl px-3 text-sm transition ${dragging(g.id, groupSort.dragKey)} ${
                         active
                           ? "bg-white font-medium shadow-sm ring-1 ring-neutral-200/80 dark:bg-neutral-800 dark:ring-neutral-700"
                           : "text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800/70 dark:hover:text-neutral-100"
@@ -170,6 +172,7 @@ export function Sidebar({ admin, isAdmin, groups, counts, initialCollapsed, orde
                     >
                       <span className={`h-2 w-2 shrink-0 rounded-full ring-4 ring-transparent transition ${groupColor(g.color).dot}`} />
                       <span className="flex-1 truncate">{g.name}</span>
+                      <DragHandle active={groupSort.dragKey === g.id} />
                     </Link>
                   );
                 })}
@@ -323,5 +326,18 @@ function AccountMenu({ admin, mini }: { admin: Props["admin"]; mini: boolean }) 
       <ProfileDialog open={profileOpen} onClose={() => setProfileOpen(false)} user={admin} />
       <ChangePasswordDialog open={passwordOpen} onClose={() => setPasswordOpen(false)} username={admin.username} />
     </div>
+  );
+}
+
+/** ⋮⋮ grip shown on hover: tells people the item can be dragged to reorder. */
+function DragHandle({ active }: { active: boolean }) {
+  return (
+    <span
+      aria-hidden
+      title="ลากเพื่อจัดลำดับ"
+      className={`-mr-1.5 flex shrink-0 cursor-grab items-center text-neutral-400 transition group-hover/item:opacity-100 [@media(hover:none)]:opacity-60 ${active ? "cursor-grabbing opacity-100" : "opacity-0"}`}
+    >
+      <GripVertical size={14} />
+    </span>
   );
 }

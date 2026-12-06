@@ -66,15 +66,6 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 <p className="truncate text-xs text-neutral-500">@{u.username}{u.studentId && ` · ${u.studentId}`}</p>
               </div>
             </Link>
-            <span className="hidden text-xs text-neutral-500 sm:block">{u._count.tasks} งาน</span>
-            {/* Just a count: someone can be in many groups, and chips would overflow the row. */}
-            <span
-              className="hidden shrink-0 items-center gap-1 text-xs text-neutral-500 sm:inline-flex"
-              title={u.memberships.map((m) => m.group.name).join(", ") || undefined}
-            >
-              <UsersRound size={13} className="text-neutral-400" />
-              {u.role === "ADMIN" ? "ทุกกลุ่ม" : u.memberships.length ? `${u.memberships.length} กลุ่ม` : "ยังไม่มีกลุ่ม"}
-            </span>
             <RoleSelect
               user={{ id: u.id, name: u.name }}
               current={userRole(u)}
