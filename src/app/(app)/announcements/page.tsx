@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Megaphone, Pin } from "lucide-react";
+import { Megaphone, Pin, CalendarDays } from "lucide-react";
 import { AnnouncementMenu, MarkAnnouncementsRead, NewAnnouncementButton } from "@/components/Announcements";
 import { Avatar } from "@/components/Avatar";
 import { PageHeader } from "@/components/PageHeader";
@@ -8,6 +8,10 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { isMainAdmin, visibleGroupsWhere } from "@/lib/permissions";
 import { avatarUrl, groupColor, relativeTime } from "@/lib/ui";
+
+/** e.g. "6 ธ.ค. 2569 · 14:30 น." in Thai time (the server may run in another time zone). */
+const postedAt = (d: Date) =>
+  `${d.toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Bangkok" })} · ${d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" })} น.`;
 
 /** Turn URLs in plain text into links. */
 function Linkified({ text }: { text: string }) {
@@ -104,7 +108,10 @@ export default async function AnnouncementsPage({ searchParams }: { searchParams
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500">
                       <span className="font-medium text-neutral-800 dark:text-neutral-200">{a.author?.name ?? "ผู้ใช้ที่ถูกลบ"}</span>
-                      <span title={a.createdAt.toLocaleString("th-TH")}>{relativeTime(a.createdAt)}</span>
+                      <time dateTime={a.createdAt.toISOString()} title={relativeTime(a.createdAt)} className="inline-flex items-center gap-1">
+                        <CalendarDays size={12} className="text-neutral-400" />
+                        {postedAt(a.createdAt)}
+                      </time>
                       {a.updatedAt.getTime() - a.createdAt.getTime() > 2000 && <span>· แก้ไขแล้ว</span>}
                       {a.group && c ? (
                         <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${c.chip}`}>
