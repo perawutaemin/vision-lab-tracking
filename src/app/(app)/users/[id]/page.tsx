@@ -58,7 +58,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-semibold">{user.name}</h1>
           <p className="text-sm text-neutral-500">
-            @{user.username}
+            {user.username}
             {user.studentId && ` · รหัส ${user.studentId}`}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">

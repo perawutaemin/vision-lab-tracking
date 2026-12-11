@@ -63,7 +63,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               <Avatar name={u.name} src={avatarUrl(u.avatarKey)} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{u.name}</p>
-                <p className="truncate text-xs text-neutral-500">@{u.username}{u.studentId && ` · ${u.studentId}`}</p>
+                <p className="truncate text-xs text-neutral-500">{u.username}{u.studentId && ` · ${u.studentId}`}</p>
               </div>
             </Link>
             <RoleSelect

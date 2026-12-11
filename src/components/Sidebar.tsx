@@ -266,7 +266,7 @@ function AccountMenu({ admin, mini }: { admin: Props["admin"]; mini: boolean }) 
             <Avatar name={admin.name} src={admin.avatarUrl} />
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{admin.name}</p>
-              <p className="truncate text-xs text-neutral-500">@{admin.username}</p>
+              <p className="truncate text-xs text-neutral-500">{admin.username}</p>
             </div>
           </div>
           <div className="my-1 h-px bg-neutral-100 dark:bg-neutral-800" />

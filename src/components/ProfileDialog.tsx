@@ -111,7 +111,7 @@ export function ProfileDialog({ open, onClose, user }: Props) {
           )}
         </button>
         <p className="mt-3 font-medium">{user.name}</p>
-        <p className="text-sm text-neutral-500">@{user.username}</p>
+        <p className="text-sm text-neutral-500">{user.username}</p>
 
         <input
           ref={inputRef}
