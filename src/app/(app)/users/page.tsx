@@ -33,6 +33,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     }),
     prisma.group.findMany({ orderBy: { name: "asc" } }),
   ]);
+  // Your own account first, then the usual role/name order.
+  users.sort((a, b) => Number(b.id === me.id) - Number(a.id === me.id));
 
   return (
     <>
@@ -65,7 +67,10 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
             <Link href={`/users/${u.id}`} className="flex min-w-0 flex-1 items-center gap-3">
               <Avatar name={u.name} src={avatarUrl(u.avatarKey)} />
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{u.name}</p>
+                <p className="truncate text-sm font-medium">
+                  {u.name}
+                  {u.id === me.id && <span className="ml-1.5 rounded-full bg-brand-blue/10 px-1.5 py-0.5 text-[11px] font-medium text-brand-blue">คุณ</span>}
+                </p>
                 <p className="truncate text-xs text-neutral-500">{u.username}{u.studentId && ` · ${u.studentId}`}</p>
               </div>
             </Link>
