@@ -413,12 +413,6 @@ export async function updateTask(
   data: { title: string; description: string | null; assigneeId: string | null; groupId: string | null; dueDate: string | null },
 ) {
   const me = await requireUser();
-  const from = await taskGroup(taskId);
-  await assertGroup(me, from, canUseBoard);
-  if (data.groupId !== from) {
-    await assertGroup(me, data.groupId, canUseBoard); // moving to another group
-    await assertGroupOpen(data.groupId);
-  }
   const title = data.title.trim();
   if (!title) return;
   const next = {
@@ -428,7 +422,8 @@ export async function updateTask(
     groupId: data.groupId,
     dueDate: data.dueDate ? new Date(data.dueDate) : null,
   };
-  // Autosave can fire without real edits (e.g. opening a card); don't write or notify then.
+  // Autosave can fire without real edits (opening a card, even in a closed project): nothing to
+  // write, nothing to check, no notification.
   const cur = await prisma.task.findUnique({ where: { id: taskId }, select: { title: true, description: true, assigneeId: true, groupId: true, dueDate: true } });
   if (
     cur &&
@@ -439,6 +434,12 @@ export async function updateTask(
     (cur.dueDate?.getTime() ?? null) === (next.dueDate?.getTime() ?? null)
   ) {
     return;
+  }
+  const from = await taskGroup(taskId);
+  await assertGroup(me, from, canUseBoard);
+  if (data.groupId !== from) {
+    await assertGroup(me, data.groupId, canUseBoard); // moving to another group
+    await assertGroupOpen(data.groupId);
   }
   const task = await prisma.task.update({ where: { id: taskId }, data: next });
   await logActivity(me.id, "task.updated", `แก้ไขการ์ด ${q(title)}`, groupHref(task.groupId), task.groupId);

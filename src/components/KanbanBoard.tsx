@@ -646,20 +646,23 @@ function TaskPeek({
     setSaveState("saved");
   }).current;
 
-  // Debounced autosave whenever a field changes.
+  // Debounced autosave when a field really differs from the card. Comparing with the card (not
+  // "skip the first run") also holds when dev Strict Mode runs effects twice.
+  const dirty = title !== task.title || description !== (task.description ?? "") || due !== (task.dueDate?.slice(0, 10) ?? "");
   useEffect(() => {
     if (first.current) {
       first.current = false;
       return;
     }
+    if (readOnly || !dirty) return;
     setSaveState("saving");
     const t = window.setTimeout(() => void save(), 700);
     return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [title, description, due, save]);
 
   function close() {
-    const changed = title !== task.title || description !== (task.description ?? "") || due !== (task.dueDate?.slice(0, 10) ?? "");
-    if (changed && title.trim()) void save();
+    if (!readOnly && dirty && title.trim()) void save();
     onClose();
   }
 
