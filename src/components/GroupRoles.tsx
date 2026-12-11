@@ -33,19 +33,22 @@ const DOT: Record<GroupRoleKey, string> = { LEAD: "bg-violet-500", DEPUTY: "bg-b
 
 /**
  * Role inside one group. The ผู้ดูแลหลัก or the group's หัวหน้าโปรเจ็ค can switch others between
- * รองหัวหน้า and สมาชิก. หัวหน้าโปรเจ็ค is the group's creator and is shown as a fixed badge.
+ * รองหัวหน้า and สมาชิก; with `canMakeLead` (ผู้ดูแลหลัก) หัวหน้าโปรเจ็ค is offered too. The current
+ * หัวหน้า is a fixed badge (change it by making someone else หัวหน้า).
  */
 export function GroupRoleSelect({
   userId,
   groupId,
   current,
   canEdit,
+  canMakeLead = false,
   className = "w-40",
 }: {
   userId: string;
   groupId: string;
   current: GroupRoleKey;
   canEdit: boolean;
+  canMakeLead?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -84,7 +87,7 @@ export function GroupRoleSelect({
             router.refresh();
           });
         }}
-        options={(["DEPUTY", "MEMBER"] as const).map((k) => ({ value: k, label: GROUP_ROLE_LABEL[k], dot: DOT[k] }))}
+        options={(canMakeLead ? (["LEAD", "DEPUTY", "MEMBER"] as const) : (["DEPUTY", "MEMBER"] as const)).map((k) => ({ value: k, label: GROUP_ROLE_LABEL[k], dot: DOT[k] }))}
       />
       {error && (
         <p role="alert" className="absolute right-0 top-full z-10 mt-1 w-64 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs text-red-700 shadow-sm dark:bg-red-500/15 dark:text-red-300">

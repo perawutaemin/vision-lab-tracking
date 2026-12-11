@@ -36,25 +36,33 @@ export async function createGroup(formData: FormData): Promise<ActionResult> {
   const name = str(formData.get("name"));
   if (!name) return { ok: false, error: "กรุณาใส่ชื่อกลุ่ม" };
   const color = str(formData.get("color"));
-  const memberIds = [...new Set(formData.getAll("memberIds").filter((v): v is string => typeof v === "string" && v.length > 0))];
-  // ผู้ดูแลหลัก are in every group automatically, so they're never stored as members.
-  const members = memberIds.length
-    ? await prisma.user.findMany({ where: { id: { in: memberIds }, role: { not: "ADMIN" }, NOT: { id: me.id } }, select: { id: true } })
-    : [];
-  // ผู้ดูแลหลัก are implicitly in every group, so only a ผู้ดูแลย่อย creator gets a stored LEAD membership.
-  const creatorIsLead = me.role !== "ADMIN";
+  const ids = (key: string) => [...new Set(formData.getAll(key).filter((v): v is string => typeof v === "string" && v.length > 0))];
+
+  // หัวหน้าโปรเจ็ค: a ผู้ดูแลย่อย creator is always the หัวหน้า; a ผู้ดูแลหลัก picks one (or none yet).
+  const leadId = isMainAdmin(me) ? str(formData.get("leadId")) || null : me.id;
+  const deputyIds = ids("deputyIds").filter((id) => id !== leadId);
+  const memberIds = ids("memberIds").filter((id) => id !== leadId && !deputyIds.includes(id));
+  const roles = new Map<string, GroupRoleKey>([
+    ...(leadId ? [[leadId, "LEAD"] as const] : []),
+    ...deputyIds.map((id) => [id, "DEPUTY"] as const),
+    ...memberIds.map((id) => [id, "MEMBER"] as const),
+  ]);
+  const found = await prisma.user.findMany({ where: { id: { in: [...roles.keys()] } }, select: { id: true } });
+  const valid = new Set(found.map((u) => u.id));
+  if (leadId && !valid.has(leadId)) return { ok: false, error: "ไม่พบผู้ใช้ที่เลือกเป็นหัวหน้าโปรเจ็ค" };
+  const memberships = [...roles].filter(([id]) => valid.has(id)).map(([userId, role]) => ({ userId, role }));
+
   const group = await prisma.group.create({
     data: {
       name,
       description: optional(formData.get("description")),
       color: color in GROUP_COLORS ? color : "blue",
       createdById: me.id,
-      memberships: {
-        create: [...(creatorIsLead ? [{ userId: me.id, role: "LEAD" }] : []), ...members.map((m) => ({ userId: m.id, role: "MEMBER" }))],
-      },
+      memberships: { create: memberships },
     },
   });
-  const extra = members.length ? ` พร้อมสมาชิก ${members.length} คน` : "";
+  const others = memberships.filter((m) => m.userId !== me.id).length;
+  const extra = others ? ` พร้อมสมาชิก ${others} คน` : "";
   await logActivity(me.id, "group.created", `สร้างกลุ่ม ${q(name)}${extra}`, groupHref(group.id), group.id);
   done();
   return { ok: true, id: group.id };
@@ -106,7 +114,7 @@ export async function addToGroup(userId: string, groupId: string) {
     prisma.user.findUnique({ where: { id: userId }, select: { name: true, role: true } }),
     prisma.group.findUnique({ where: { id: groupId }, select: { name: true } }),
   ]);
-  if (!user || !group || user.role === "ADMIN") return;
+  if (!user || !group) return;
   if (await prisma.membership.findUnique({ where: { userId_groupId: { userId, groupId } } })) return;
   await prisma.membership.create({ data: { userId, groupId, role: "MEMBER" } });
   await logActivity(me.id, "member.added", `เพิ่ม ${user.name} เข้ากลุ่ม ${group.name}`, groupHref(groupId), groupId);
@@ -126,7 +134,7 @@ export async function removeFromGroup(userId: string, groupId: string) {
     include: { user: { select: { name: true } }, group: { select: { name: true } } },
   });
   if (!m) return;
-  if (m.role === "LEAD") throw new Forbidden("นำหัวหน้าโปรเจ็ค (คนสร้างกลุ่ม) ออกไม่ได้");
+  if (m.role === "LEAD") throw new Forbidden("นำหัวหน้าโปรเจ็คออกไม่ได้ ให้เปลี่ยนหัวหน้าเป็นคนอื่นก่อน");
   if (myRole === "DEPUTY" && m.role !== "MEMBER") throw new Forbidden("รองหัวหน้านำออกได้เฉพาะสมาชิกทั่วไป");
   await prisma.membership.delete({ where: { userId_groupId: { userId, groupId } } });
   await logActivity(me.id, "member.removed", `นำ ${m.user.name} ออกจากกลุ่ม ${m.group.name}`, groupHref(groupId), groupId);
@@ -134,30 +142,29 @@ export async function removeFromGroup(userId: string, groupId: string) {
 }
 
 /**
- * Set someone's role inside a group: รองหัวหน้า or สมาชิก. Only ผู้ดูแลหลัก or the group's หัวหน้าโปรเจ็ค.
- * หัวหน้าโปรเจ็ค is always the group's creator and can't be assigned or changed.
+ * Set a member's role inside a group. ผู้ดูแลหลัก or the group's หัวหน้าโปรเจ็ค can switch people between
+ * รองหัวหน้า and สมาชิก; only a ผู้ดูแลหลัก can make someone หัวหน้าโปรเจ็ค (the old หัวหน้า becomes สมาชิก).
  */
 export async function setMemberRole(userId: string, groupId: string, role: GroupRoleKey): Promise<ActionResult> {
   const me = await requireUser();
   const myRole = await groupRoleOf(me, groupId);
   if (!canManageGroup(myRole)) return { ok: false, error: "เฉพาะหัวหน้าโปรเจ็คหรือผู้ดูแลหลักเท่านั้น" };
   await assertGroupOpen(groupId);
-  if (role !== "DEPUTY" && role !== "MEMBER") return { ok: false, error: "หัวหน้าโปรเจ็คคือคนที่สร้างกลุ่ม เปลี่ยนไม่ได้" };
+  if (role !== "LEAD" && role !== "DEPUTY" && role !== "MEMBER") return { ok: false, error: "บทบาทไม่ถูกต้อง" };
+  if (role === "LEAD" && myRole !== "ADMIN") return { ok: false, error: "เฉพาะผู้ดูแลหลักที่เปลี่ยนหัวหน้าโปรเจ็คได้" };
   const [target, group, m] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { name: true, role: true } }),
-    prisma.group.findUnique({ where: { id: groupId }, select: { name: true, createdById: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true } }),
+    prisma.group.findUnique({ where: { id: groupId }, select: { name: true } }),
     prisma.membership.findUnique({ where: { userId_groupId: { userId, groupId } } }),
   ]);
   if (!target || !group) return { ok: false, error: "ไม่พบข้อมูล" };
-  if (m?.role === "LEAD" || group.createdById === userId) return { ok: false, error: "หัวหน้าโปรเจ็คคือคนที่สร้างกลุ่ม เปลี่ยนไม่ได้" };
-  // ผู้ดูแลหลัก are in every group without a stored membership; give them one when they get a group role.
-  if (!m && target.role !== "ADMIN") return { ok: false, error: "คนนี้ไม่ได้อยู่ในกลุ่ม" };
-  if ((m?.role ?? "MEMBER") === role) return { ok: true, id: userId };
-  await prisma.membership.upsert({
-    where: { userId_groupId: { userId, groupId } },
-    create: { userId, groupId, role },
-    update: { role },
-  });
+  if (!m) return { ok: false, error: "คนนี้ไม่ได้อยู่ในกลุ่ม" };
+  if (m.role === role) return { ok: true, id: userId };
+  if (m.role === "LEAD") return { ok: false, error: "เปลี่ยนหัวหน้าโปรเจ็คโดยตั้งคนอื่นเป็นหัวหน้าแทน" };
+  await prisma.$transaction([
+    ...(role === "LEAD" ? [prisma.membership.updateMany({ where: { groupId, role: "LEAD" }, data: { role: "MEMBER" } })] : []),
+    prisma.membership.update({ where: { userId_groupId: { userId, groupId } }, data: { role } }),
+  ]);
   await logActivity(me.id, "group.role", `ตั้ง ${target.name} เป็น${GROUP_ROLE_LABEL[role]}ของกลุ่ม ${group.name}`, groupHref(groupId), groupId);
   done();
   return { ok: true, id: userId };
@@ -303,12 +310,12 @@ export async function createTask(input: {
   return { id: task.id };
 }
 
-/** Keep only people who may be assigned in this group: its members and the ผู้ดูแลหลัก. */
+/** Keep only people who may be assigned in this group: its members. */
 async function eligibleAssignees(groupId: string | null, ids: string[]) {
   const unique = [...new Set(ids)].filter(Boolean);
   if (!unique.length || !groupId) return [];
   const ok = await prisma.user.findMany({
-    where: { id: { in: unique }, OR: [{ role: "ADMIN" }, { memberships: { some: { groupId } } }] },
+    where: { id: { in: unique }, memberships: { some: { groupId } } },
     select: { id: true },
   });
   return ok.map((u) => u.id);

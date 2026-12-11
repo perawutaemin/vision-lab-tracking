@@ -22,7 +22,7 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
   const { status: statusParam } = await searchParams;
   const status: FilterKey = FILTERS.some((f) => f.key === statusParam) ? (statusParam as FilterKey) : "active";
   const me = await requireUser();
-  const [groups, candidates, mainAdmins] = await Promise.all([
+  const [groups, candidates] = await Promise.all([
     prisma.group.findMany({
       where: await visibleGroupsWhere(me),
       orderBy: { name: "asc" },
@@ -34,30 +34,23 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
     }),
     canCreateGroup(me)
       ? prisma.user.findMany({
-          where: { role: { not: "ADMIN" }, NOT: { id: me.id } },
           orderBy: { name: "asc" },
-          select: { id: true, name: true, avatarKey: true, studentId: true, memberships: { select: { group: { select: { name: true } } } } },
+          select: { id: true, name: true, avatarKey: true, studentId: true, role: true, memberships: { select: { group: { select: { name: true } } } } },
         })
       : Promise.resolve([]),
-    // ผู้ดูแลหลัก are in every group, so every card shows them.
-    prisma.user.findMany({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, avatarKey: true } }),
   ]);
 
   const active = groups.filter((g) => !g.closedAt);
   const closedList = groups.filter((g) => g.closedAt).sort((a, b) => b.closedAt!.getTime() - a.closedAt!.getTime());
 
   const renderCard = (g: (typeof groups)[number]) => {
-            // ผู้ดูแลหลัก first (badge = their role in this group, if any), then everyone else by role.
-            const adminRole = new Map(g.memberships.filter((m) => m.user.role === "ADMIN").map((m) => [m.userId, m.role]));
-            const admins = mainAdmins.map((a) => ({
-              user: a,
-              badges: ["main", ...(a.id === g.createdById ? ["lead"] : adminRole.get(a.id) === "DEPUTY" ? ["deputy"] : [])] as BadgeRole[],
-            }));
-            const others = g.memberships
-              .filter((m) => m.user.role !== "ADMIN")
+            // Real members only (ผู้ดูแลหลัก appear when they were added), by role then name.
+            const members = [...g.memberships]
               .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || a.user.name.localeCompare(b.user.name, "th"))
-              .map((m) => ({ user: m.user, badges: (m.role === "MEMBER" ? [] : [groupBadge(m.role)]) as BadgeRole[] }));
-            const members = [...admins, ...others];
+              .map((m) => ({
+                user: m.user,
+                badges: [...(m.user.role === "ADMIN" ? ["main"] : []), ...(m.role === "MEMBER" ? [] : [groupBadge(m.role)])] as BadgeRole[],
+              }));
             return (
               <Link
                 key={g.id}
@@ -105,7 +98,12 @@ export default async function GroupsPage({ searchParams }: { searchParams: Promi
         action={
           canCreateGroup(me) ? (
             <CreateGroupButton
-              candidates={candidates.map((c) => ({ id: c.id, name: c.name, avatarKey: c.avatarKey, studentId: c.studentId, groupNames: c.memberships.map((m) => m.group.name) }))}
+              pickLead={isMainAdmin(me)}
+              meId={me.id}
+              // A ผู้ดูแลหลัก may pick themselves as หัวหน้า; anyone else is the หัวหน้า already.
+              candidates={candidates
+                .filter((c) => isMainAdmin(me) || c.id !== me.id)
+                .map((c) => ({ id: c.id, name: c.name, avatarKey: c.avatarKey, studentId: c.studentId, isMain: c.role === "ADMIN", groupNames: c.memberships.map((m) => m.group.name) }))}
             />
           ) : undefined
         }

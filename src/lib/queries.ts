@@ -30,9 +30,9 @@ export async function getBoardData(where: Prisma.TaskWhereInput = {}) {
         },
       },
     }),
-    // People who can be assigned on this board: the group's members and the ผู้ดูแลหลัก.
+    // People who can be assigned on this board: the group's members (ผู้ดูแลหลัก only if they were added).
     prisma.user.findMany({
-      where: typeof where.groupId === "string" ? { OR: [{ role: "ADMIN" }, { memberships: { some: { groupId: where.groupId } } }] } : { role: { not: "ADMIN" } },
+      where: typeof where.groupId === "string" ? { memberships: { some: { groupId: where.groupId } } } : { role: { not: "ADMIN" } },
       select: { id: true, name: true, avatarKey: true },
       orderBy: { name: "asc" },
     }),

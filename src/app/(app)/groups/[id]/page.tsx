@@ -53,27 +53,22 @@ export default async function GroupPage({
   const manageGroup = canCloseOrDelete && !closed;
   const manageMembers = canManageMembers(myRole) && !closed;
 
-  // ผู้ดูแลหลัก are listed separately (they're in every group); a stored membership only carries their group role.
-  const adminGroupRole = new Map(group.memberships.filter((m) => m.user.role === "ADMIN").map((m) => [m.userId, m.role as GroupRoleKey]));
+  // Everyone with a stored membership, ผู้ดูแลหลัก included (they see every group but are only members of some).
   const members = group.memberships
-    .filter((m) => m.user.role !== "ADMIN")
-    .map((m) => ({ ...m.user, groupRole: m.role as GroupRoleKey, otherGroups: m.user._count.memberships - 1 }))
+    .map((m) => ({ ...m.user, groupRole: m.role as GroupRoleKey, isMain: m.user.role === "ADMIN", otherGroups: m.user._count.memberships - 1 }))
     .sort((a, b) => ROLE_ORDER[a.groupRole] - ROLE_ORDER[b.groupRole] || a.name.localeCompare(b.name, "th"));
-  // หัวหน้าโปรเจ็ค = the group's creator (fixed); then any รองหัวหน้า.
-  const lead = group.createdBy;
+  const lead = members.find((m) => m.groupRole === "LEAD") ?? null;
   const deputies = members.filter((m) => m.groupRole === "DEPUTY");
 
-  const [board, available, mainAdmins, dailyToday] = await Promise.all([
+  const [board, available, dailyToday] = await Promise.all([
     getBoardData({ groupId: id }),
     manageMembers
       ? prisma.user.findMany({
-          where: { role: { not: "ADMIN" }, memberships: { none: { groupId: id } } },
+          where: { memberships: { none: { groupId: id } } },
           orderBy: { name: "asc" },
           select: { id: true, name: true, avatarKey: true, memberships: { select: { group: { select: { name: true } } } } },
         })
       : Promise.resolve([]),
-    // ผู้ดูแลหลัก are in every group automatically.
-    prisma.user.findMany({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, avatarKey: true } }),
     prisma.dailyLog.count({ where: { groupId: id, date: todayStr() } }),
   ]);
   const openTasks = board.tasks.filter((t) => t.status !== "DONE").length;
@@ -81,7 +76,7 @@ export default async function GroupPage({
   const pct = board.tasks.length ? Math.round((done / board.tasks.length) * 100) : 0;
   const color = groupColor(group.color);
 
-  /** Who may remove this member: never the หัวหน้าโปรเจ็ค (creator); รองหัวหน้า only ordinary members. */
+  /** Who may remove this member: never the หัวหน้าโปรเจ็ค; รองหัวหน้า only ordinary members. */
   const canRemove = (m: (typeof members)[number]) =>
     manageMembers && m.id !== me.id && m.groupRole !== "LEAD" && (myRole === "ADMIN" || myRole === "LEAD" || m.groupRole === "MEMBER");
 
@@ -119,19 +114,21 @@ export default async function GroupPage({
           </div>
           {group.description && <p className="mt-1 text-sm text-neutral-500">{group.description}</p>}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            {lead && (
+            {lead ? (
               <span className="inline-flex items-center gap-1.5">
                 <Avatar name={lead.name} src={avatarUrl(lead.avatarKey)} size="sm" />
                 <span className="font-medium">{lead.name}</span>
-                {mainAdmins.some((a) => a.id === lead.id) && <RoleBadge role="main" />}
+                {lead.isMain && <RoleBadge role="main" />}
                 <RoleBadge role="lead" />
               </span>
+            ) : (
+              <span className="text-xs text-neutral-400">ยังไม่มีหัวหน้าโปรเจ็ค</span>
             )}
-            {[...mainAdmins.filter((a) => adminGroupRole.get(a.id) === "DEPUTY" && a.id !== group.createdById), ...deputies].map((m) => (
+            {deputies.map((m) => (
               <span key={m.id} className="inline-flex items-center gap-1.5">
                 <Avatar name={m.name} src={avatarUrl(m.avatarKey)} size="sm" />
                 <span className="font-medium">{m.name}</span>
-                {mainAdmins.some((a) => a.id === m.id) && <RoleBadge role="main" />}
+                {m.isMain && <RoleBadge role="main" />}
                 <RoleBadge role="deputy" />
               </span>
             ))}
@@ -204,38 +201,15 @@ export default async function GroupPage({
           </div>
           <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
             {/* Fixed-width columns (role, remove) so controls line up on every row. */}
-            {mainAdmins.map((a) => (
-              <li key={a.id} className={ROW}>
-                <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-auto sm:flex-1">
-                  <Avatar name={a.name} src={avatarUrl(a.avatarKey)} />
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
-                      <span className="truncate">{a.name}</span>
-                      {a.id === me.id && <span className="text-xs font-normal text-neutral-400">(คุณ)</span>}
-                      <RoleBadge role="main" />
-                    </p>
-                  </div>
-                </div>
-                <div className={ROLE_COL}>
-                  <GroupRoleSelect
-                    userId={a.id}
-                    groupId={group.id}
-                    current={a.id === group.createdById ? "LEAD" : (adminGroupRole.get(a.id) ?? "MEMBER")}
-                    canEdit={manageGroup}
-                    className="w-full"
-                  />
-                </div>
-                <div className={ACTION_COL} />
-              </li>
-            ))}
             {members.map((m) => (
               <li key={m.id} className={ROW}>
                 <div className="flex min-w-0 basis-full items-center gap-3 sm:basis-auto sm:flex-1">
                   <Avatar name={m.name} src={avatarUrl(m.avatarKey)} />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">
-                      {m.name}
-                      {m.id === me.id && <span className="ml-1.5 text-xs font-normal text-neutral-400">(คุณ)</span>}
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                      <span className="truncate">{m.name}</span>
+                      {m.id === me.id && <span className="text-xs font-normal text-neutral-400">(คุณ)</span>}
+                      {m.isMain && <RoleBadge role="main" />}
                     </p>
                   </div>
                 </div>
@@ -245,6 +219,7 @@ export default async function GroupPage({
                     groupId={group.id}
                     current={m.groupRole}
                     canEdit={manageGroup && !(myRole === "LEAD" && m.id === me.id)}
+                    canMakeLead={myRole === "ADMIN"}
                     className="w-full"
                   />
                 </div>

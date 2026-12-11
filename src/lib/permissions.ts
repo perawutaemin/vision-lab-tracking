@@ -1,6 +1,6 @@
 import { prisma } from "./db";
 
-/** Per-group role. "ADMIN" means the ผู้ดูแลหลัก, who is implicitly in every group. */
+/** Per-group power. "ADMIN" = ผู้ดูแลหลัก: can see and manage every group, but is only a *member* of groups they were added to. */
 export type GroupRole = "ADMIN" | "LEAD" | "DEPUTY" | "MEMBER";
 type Who = { id: string; role: string };
 
@@ -11,7 +11,7 @@ export class Forbidden extends Error {
 }
 
 export const isMainAdmin = (u: Who) => u.role === "ADMIN";
-/** ผู้ดูแลหลัก and ผู้ดูแลย่อย can create groups (the creator becomes the group's หัวหน้าโปรเจ็ค). */
+/** ผู้ดูแลหลัก and ผู้ดูแลย่อย can create groups (a ผู้ดูแลย่อย becomes its หัวหน้าโปรเจ็ค; a ผู้ดูแลหลัก picks one). */
 export const canCreateGroup = (u: Who) => u.role === "ADMIN" || u.role === "LEAD";
 
 export async function groupRoleOf(u: Who, groupId: string): Promise<GroupRole | null> {
@@ -36,6 +36,12 @@ export async function assertGroup(u: Who, groupId: string | null | undefined, ch
   const r = await groupRoleOf(u, groupId);
   if (!check(r)) throw new Forbidden();
   return r;
+}
+
+/** Groups the user actually belongs to (a stored membership), for anyone including ผู้ดูแลหลัก. */
+export async function memberGroupIds(u: Who): Promise<string[]> {
+  const rows = await prisma.membership.findMany({ where: { userId: u.id }, select: { groupId: true } });
+  return rows.map((r) => r.groupId);
 }
 
 /** Group ids the user can see, or "all" for the ผู้ดูแลหลัก. */

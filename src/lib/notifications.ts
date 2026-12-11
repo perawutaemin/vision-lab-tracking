@@ -1,5 +1,5 @@
 import { prisma } from "./db";
-import { visibleGroupIds } from "./permissions";
+import { memberGroupIds } from "./permissions";
 import { avatarUrl } from "./ui";
 import { todayStr } from "./daily";
 import { dueStatus } from "./due";
@@ -50,10 +50,11 @@ export async function getNotifications(userId: string, take = 30) {
   if (!me) return { items: [], unread: 0 };
   await ensureDueReminders(me.id);
   const readAt = me.notificationsReadAt ?? new Date(0);
-  // ผู้ดูแลหลัก see all group activity; everyone else sees their own groups (and things about themselves).
+  // Activity from groups I'm a member of (ผู้ดูแลหลัก included: seeing every group doesn't mean
+  // hearing about every group), plus things about me and lab-wide announcements.
   // Personal notifications (recipientId) only ever reach their recipient.
-  const ids = await visibleGroupIds(me);
-  const shared = ids === "all" ? {} : { OR: [{ groupId: { in: ids } }, { href: `/users/${me.id}` }, { action: "announcement.lab" }] };
+  const ids = await memberGroupIds(me);
+  const shared = { OR: [{ groupId: { in: ids } }, { href: `/users/${me.id}` }, { action: "announcement.lab" }] };
   const scope = {
     OR: [{ AND: [{ recipientId: null }, shared] }, { recipientId: me.id }],
     ...(me.notificationsClearedAt && { createdAt: { gt: me.notificationsClearedAt } }),
