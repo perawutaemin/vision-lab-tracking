@@ -18,6 +18,7 @@ import { canModerate, canPostTo } from "@/lib/announcements";
 const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v.trim() : "");
 const optional = (v: FormDataEntryValue | null) => str(v) || null;
 const done = () => revalidatePath("/", "layout");
+const USERNAME_RE = /^[a-z0-9._@-]{3,64}$/;
 
 export type ActionResult = { ok: true; id: string } | { ok: false; error: string };
 
@@ -172,7 +173,7 @@ export async function createUser(formData: FormData): Promise<ActionResult> {
   const password = String(formData.get("password") ?? "");
   if (!name) return { ok: false, error: "กรุณาใส่ชื่อ-นามสกุล" };
   if (!username) return { ok: false, error: "กรุณาใส่ Username" };
-  if (!/^[a-z0-9._@-]{3,64}$/.test(username)) {
+  if (!USERNAME_RE.test(username)) {
     return { ok: false, error: "Username ใช้ได้เฉพาะ a-z, 0-9, จุด, ขีดกลาง, ขีดล่าง, @ และยาว 3–64 ตัว" };
   }
   if (!studentId) return { ok: false, error: "กรุณาใส่รหัสนิสิต" };
@@ -183,6 +184,26 @@ export async function createUser(formData: FormData): Promise<ActionResult> {
   await logActivity(me.id, "user.created", `เพิ่มผู้ใช้ ${name}`, `/users/${user.id}`);
   done();
   return { ok: true, id: user.id };
+}
+
+/** ผู้ดูแลหลัก fixes someone's name, username or student ID (e.g. a typo). Sessions are keyed by id, so a new username takes effect at the next login without logging them out. */
+export async function updateUser(userId: string, formData: FormData): Promise<ActionResult> {
+  const me = await requireAdmin();
+  const name = str(formData.get("name"));
+  const username = str(formData.get("username")).toLowerCase();
+  const studentId = optional(formData.get("studentId"));
+  if (!name) return { ok: false, error: "กรุณาใส่ชื่อ-นามสกุล" };
+  if (!USERNAME_RE.test(username)) {
+    return { ok: false, error: "Username ใช้ได้เฉพาะ a-z, 0-9, จุด, ขีดกลาง, ขีดล่าง, @ และยาว 3–64 ตัว" };
+  }
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+  if (!user) return { ok: false, error: "ไม่พบผู้ใช้" };
+  if (await prisma.user.findFirst({ where: { username, NOT: { id: userId } } })) return { ok: false, error: "Username นี้มีคนใช้แล้ว" };
+  if (studentId && (await prisma.user.findFirst({ where: { studentId, NOT: { id: userId } } }))) return { ok: false, error: "รหัสนิสิตนี้มีในระบบแล้ว" };
+  await prisma.user.update({ where: { id: userId }, data: { name, username, studentId } });
+  await logActivity(me.id, "user.updated", `แก้ไขข้อมูลของ ${name}`, `/users/${userId}`);
+  done();
+  return { ok: true, id: userId };
 }
 
 /** ผู้ดูแลหลัก sets or resets someone's login password. */
