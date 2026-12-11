@@ -2,6 +2,7 @@ import { UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { AddUserButton } from "@/components/AddUserButton";
+import { PasswordButton } from "@/components/PasswordButton";
 import { Avatar } from "@/components/Avatar";
 import { PageHeader } from "@/components/PageHeader";
 import { Select } from "@/components/Select";
@@ -66,6 +67,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 <p className="truncate text-xs text-neutral-500">{u.username}{u.studentId && ` · ${u.studentId}`}</p>
               </div>
             </Link>
+            <PasswordButton compact user={{ id: u.id, name: u.name, username: u.username }} hasPassword={!!u.passwordHash} />
             <RoleSelect
               user={{ id: u.id, name: u.name }}
               current={userRole(u)}

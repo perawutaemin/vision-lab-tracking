@@ -172,8 +172,8 @@ export async function createUser(formData: FormData): Promise<ActionResult> {
   const password = String(formData.get("password") ?? "");
   if (!name) return { ok: false, error: "กรุณาใส่ชื่อ-นามสกุล" };
   if (!username) return { ok: false, error: "กรุณาใส่ Username" };
-  if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
-    return { ok: false, error: "Username ใช้ได้เฉพาะ a-z, 0-9, จุด, ขีดกลาง, ขีดล่าง และยาว 3–32 ตัว" };
+  if (!/^[a-z0-9._@-]{3,64}$/.test(username)) {
+    return { ok: false, error: "Username ใช้ได้เฉพาะ a-z, 0-9, จุด, ขีดกลาง, ขีดล่าง, @ และยาว 3–64 ตัว" };
   }
   if (!studentId) return { ok: false, error: "กรุณาใส่รหัสนิสิต" };
   if (password.length < 4) return { ok: false, error: "รหัสผ่านอย่างน้อย 4 ตัวอักษร" };

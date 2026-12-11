@@ -39,14 +39,14 @@ export function AddUserButton() {
           <Field label="ชื่อ-นามสกุล" required>
             <input name="name" required maxLength={120} placeholder="เช่น สมชาย ใจดี" className="input h-10" />
           </Field>
-          <Field label="Username" hint="a-z 0-9 . _ - · 3–32 ตัว" required>
+          <Field label="Username" hint="a-z 0-9 . _ - @ · 3–64 ตัว" required>
             <input
               name="username"
               required
               minLength={3}
-              maxLength={32}
-              pattern="[A-Za-z0-9._\-]{3,32}"
-              title="ใช้ได้เฉพาะ a-z, 0-9, จุด, ขีดกลาง, ขีดล่าง (3–32 ตัว)"
+              maxLength={64}
+              pattern="[A-Za-z0-9._@\-]{3,64}"
+              title="ใช้ได้เฉพาะ a-z, 0-9, จุด, ขีดกลาง, ขีดล่าง, @ (3–64 ตัว)"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}

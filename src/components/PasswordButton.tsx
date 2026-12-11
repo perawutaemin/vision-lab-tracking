@@ -6,7 +6,7 @@ import { setPassword } from "@/app/actions";
 import { Field, Modal } from "./Modal";
 
 /** ผู้ดูแลหลัก sets or resets someone's login password. */
-export function PasswordButton({ user, hasPassword }: { user: { id: string; name: string; username: string }; hasPassword: boolean }) {
+export function PasswordButton({ user, hasPassword, compact }: { user: { id: string; name: string; username: string }; hasPassword: boolean; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [password, setPw] = useState("");
   const [show, setShow] = useState(false);
@@ -23,11 +23,15 @@ export function PasswordButton({ user, hasPassword }: { user: { id: string; name
 
   return (
     <>
-      <button onClick={() => setOpen(true)} className="btn-ghost">
+      <button
+        onClick={() => setOpen(true)}
+        className={compact ? "btn-ghost h-9 shrink-0 px-2.5 text-sm" : "btn-ghost"}
+        title={compact ? `${hasPassword ? "รีเซ็ตรหัสผ่าน" : "ตั้งรหัสผ่าน"} ${user.name}` : undefined}
+      >
         <KeyRound size={16} />
-        {hasPassword ? "รีเซ็ตรหัสผ่าน" : "ตั้งรหัสผ่าน"}
+        <span className={compact ? "hidden sm:inline" : undefined}>{hasPassword ? "รีเซ็ตรหัสผ่าน" : "ตั้งรหัสผ่าน"}</span>
       </button>
-      <Modal open={open} onClose={close} locked={pending} title={hasPassword ? "รีเซ็ตรหัสผ่าน" : "ตั้งรหัสผ่าน"} description={`${user.name} เข้าสู่ระบบด้วย @${user.username}`} icon={<KeyRound size={20} />}>
+      <Modal open={open} onClose={close} locked={pending} title={hasPassword ? "รีเซ็ตรหัสผ่าน" : "ตั้งรหัสผ่าน"} description={`${user.name} เข้าสู่ระบบด้วย ${user.username}`} icon={<KeyRound size={20} />}>
         {saved ? (
           <div className="space-y-4">
             <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">บันทึกรหัสผ่านแล้ว แจ้งรหัสนี้ให้เจ้าของบัญชีทราบ</p>

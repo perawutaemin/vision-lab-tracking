@@ -21,11 +21,17 @@ type Props = {
 export function Modal({ open, onClose, title, description, icon, children, locked, wide, danger }: Props) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  // Parents pass a new onClose every render; keep the latest in a ref so the
+  // open effect (which focuses the first field) runs only when the dialog opens.
+  const onCloseRef = useRef(onClose);
+  const lockedRef = useRef(locked);
+  onCloseRef.current = onClose;
+  lockedRef.current = locked;
 
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !locked && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !lockedRef.current && onCloseRef.current();
     window.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
     // Focus the first field (autoFocus is unreliable inside portals).
@@ -35,7 +41,7 @@ export function Modal({ open, onClose, title, description, icon, children, locke
       document.body.style.overflow = "";
       previouslyFocused?.focus?.();
     };
-  }, [open, locked, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return createPortal(

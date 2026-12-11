@@ -73,7 +73,7 @@ export function ChangePasswordDialog({ open, onClose, username }: { open: boolea
   const mismatch = confirm.length > 0 && confirm !== next;
 
   return (
-    <Modal open={open} onClose={close} locked={pending} title="เปลี่ยนรหัสผ่าน" description={`บัญชี @${username}`} icon={<KeyRound size={20} />}>
+    <Modal open={open} onClose={close} locked={pending} title="เปลี่ยนรหัสผ่าน" description={`บัญชี ${username}`} icon={<KeyRound size={20} />}>
       {done ? (
         <div className="space-y-4">
           <p className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2.5 text-sm text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
