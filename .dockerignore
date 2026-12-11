@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+uploads
+backups
+*.db
+*.db-journal
+prisma/dev*.db
+Dockerfile
+docker-compose*.yml
+.DS_Store

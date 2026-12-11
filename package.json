@@ -6,13 +6,13 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "setup": "prisma db push && prisma db seed",
-    "db:push": "prisma db push",
+    "setup": "prisma migrate deploy && prisma db seed",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
     "demo:logins": "tsx prisma/demo-logins.ts",
-    "demo:daily": "tsx prisma/demo-daily.ts"
+    "demo:daily": "tsx prisma/demo-daily.ts",
+    "db:migrate": "prisma migrate dev"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

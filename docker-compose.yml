@@ -1,0 +1,65 @@
+# Vision Lab Tracking: app + PostgreSQL + nightly backups.
+#   docker compose up -d --build      start / update
+#   docker compose logs -f app         watch logs
+# Settings and secrets live in .env (copy .env.example).
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: visionlab
+      POSTGRES_USER: visionlab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U visionlab -d visionlab"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    image: vision-lab-tracking:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://visionlab:${POSTGRES_PASSWORD}@db:5432/visionlab?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-ผู้ดูแลหลัก}
+    volumes:
+      - ${UPLOADS_PATH:-./uploads}:/data/uploads
+    ports:
+      # Only this machine (cloudflared) can reach it; the public URL goes through Cloudflare.
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: visionlab
+      PGDATABASE: visionlab
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ${BACKUPS_PATH:-./backups}:/backups
+    # One compressed dump at start and then every 24h; dumps older than KEEP_DAYS are removed.
+    entrypoint: >
+      sh -c 'while true; do
+        f=/backups/visionlab-$$(date +%Y%m%d-%H%M).sql.gz;
+        pg_dump --no-owner | gzip > "$$f.tmp" && mv "$$f.tmp" "$$f" && echo "backup $$f";
+        find /backups -name "visionlab-*.sql.gz" -mtime +$$KEEP_DAYS -delete;
+        sleep 86400;
+      done'
+
+volumes:
+  pgdata:
