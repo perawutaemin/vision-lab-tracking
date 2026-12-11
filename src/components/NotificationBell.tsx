@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, CheckCheck, AlarmClock } from "lucide-react";
-import { markNotificationsRead } from "@/app/actions";
+import { Bell, BellOff, CheckCheck, AlarmClock, Trash2 } from "lucide-react";
+import { clearNotifications, markNotificationsRead } from "@/app/actions";
 import type { NotificationItem } from "@/lib/notifications";
 import { relativeTime } from "@/lib/ui";
 import { Avatar } from "./Avatar";
@@ -65,6 +65,11 @@ export function NotificationBell({ initial }: { initial: { items: NotificationIt
     await markNotificationsRead();
   }
 
+  async function clearAll() {
+    setData({ unread: 0, items: [] });
+    await clearNotifications();
+  }
+
   function go(item: NotificationItem) {
     setOpen(false);
     if (data.unread > 0) markRead();
@@ -100,12 +105,20 @@ export function NotificationBell({ initial }: { initial: { items: NotificationIt
         >
           <div className="flex items-center justify-between border-b border-neutral-100 px-4 py-3 dark:border-neutral-800">
             <h2 className="font-semibold">การแจ้งเตือน</h2>
-            {data.unread > 0 && (
-              <button onClick={markRead} className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs text-brand-blue hover:bg-brand-blue/10">
-                <CheckCheck size={14} />
-                อ่านทั้งหมดแล้ว
-              </button>
-            )}
+            <div className="flex items-center gap-1">
+              {data.unread > 0 && (
+                <button onClick={markRead} className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs text-brand-blue hover:bg-brand-blue/10">
+                  <CheckCheck size={14} />
+                  อ่านทั้งหมดแล้ว
+                </button>
+              )}
+              {data.items.length > 0 && (
+                <button onClick={clearAll} className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-200">
+                  <Trash2 size={14} />
+                  ล้างทั้งหมด
+                </button>
+              )}
+            </div>
           </div>
 
           {data.items.length === 0 ? (

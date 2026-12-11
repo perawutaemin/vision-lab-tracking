@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { BackLink } from "@/components/BackLink";
 import { GroupRoleSelect, RoleBadge } from "@/components/GroupRoles";
+import { DeleteUserButton } from "@/components/DeleteUserButton";
 import { EditUserButton } from "@/components/EditUserButton";
 import { PasswordButton } from "@/components/PasswordButton";
 import { JoinGroupControl, RemoveFromGroupButton } from "@/components/Membership";
@@ -70,6 +71,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <EditUserButton user={{ id: user.id, name: user.name, username: user.username, studentId: user.studentId }} />
+          {user.id !== me.id && <DeleteUserButton user={{ id: user.id, name: user.name, username: user.username }} redirectTo="/users" />}
           <PasswordButton user={{ id: user.id, name: user.name, username: user.username }} hasPassword={!!user.passwordHash} />
           <div>
           <p className="mb-1 text-xs text-neutral-500">บทบาท</p>

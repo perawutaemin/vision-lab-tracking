@@ -6,7 +6,7 @@ import { Modal } from "./Modal";
 
 /**
  * Standard "are you sure?" popup for deletes. `onConfirm` may be async; the dialog stays open
- * (and locked) until it finishes, then closes.
+ * (and locked) until it finishes, then closes. If it throws, the dialog stays open.
  */
 export function ConfirmDialog({
   open,
@@ -33,6 +33,8 @@ export function ConfirmDialog({
     try {
       await onConfirm();
       onClose();
+    } catch {
+      // onConfirm threw to say "failed"; it shows its own message, so just stay open.
     } finally {
       setBusy(false);
     }

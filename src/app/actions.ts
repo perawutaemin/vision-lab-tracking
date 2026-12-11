@@ -206,6 +206,22 @@ export async function updateUser(userId: string, formData: FormData): Promise<Ac
   return { ok: true, id: userId };
 }
 
+/**
+ * ผู้ดูแลหลัก removes an account. Their cards, comments, files and activity stay (shown as
+ * "ผู้ใช้ที่ถูกลบ"); their memberships and daily logs go with them (schema cascades).
+ */
+export async function deleteUser(userId: string): Promise<ActionResult> {
+  const me = await requireAdmin();
+  if (userId === me.id) return { ok: false, error: "ลบบัญชีของตัวเองไม่ได้" };
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true, avatarKey: true } });
+  if (!user) return { ok: false, error: "ไม่พบผู้ใช้" };
+  await prisma.user.delete({ where: { id: userId } });
+  if (user.avatarKey) await removeFiles([user.avatarKey]);
+  await logActivity(me.id, "user.deleted", `ลบผู้ใช้ ${user.name}`, "/users");
+  done();
+  return { ok: true, id: userId };
+}
+
 /** ผู้ดูแลหลัก sets or resets someone's login password. */
 export async function setPassword(userId: string, password: string): Promise<ActionResult> {
   const me = await requireAdmin();
@@ -580,6 +596,13 @@ export async function markAnnouncementsRead() {
 export async function markNotificationsRead() {
   const me = await requireUser();
   await prisma.user.update({ where: { id: me.id }, data: { notificationsReadAt: new Date() } });
+}
+
+/** Hide everything currently in my bell (only for me; the activity rows are shared). */
+export async function clearNotifications() {
+  const me = await requireUser();
+  const now = new Date();
+  await prisma.user.update({ where: { id: me.id }, data: { notificationsReadAt: now, notificationsClearedAt: now } });
 }
 
 /* ---------- Personal sidebar order (drag & drop) ---------- */

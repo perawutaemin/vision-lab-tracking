@@ -2,6 +2,7 @@ import { UsersRound } from "lucide-react";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { AddUserButton } from "@/components/AddUserButton";
+import { DeleteUserButton } from "@/components/DeleteUserButton";
 import { EditUserButton } from "@/components/EditUserButton";
 import { PasswordButton } from "@/components/PasswordButton";
 import { Avatar } from "@/components/Avatar";
@@ -76,6 +77,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               isSelf={u.id === me.id}
               className="w-36 shrink-0"
             />
+            {u.id !== me.id && <DeleteUserButton compact user={{ id: u.id, name: u.name, username: u.username }} />}
           </div>
         ))}
         {users.length === 0 && <p className="px-4 py-10 text-center text-sm text-neutral-400">ไม่พบผู้ใช้</p>}

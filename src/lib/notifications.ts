@@ -46,7 +46,7 @@ export async function ensureDueReminders(userId: string) {
 }
 
 export async function getNotifications(userId: string, take = 30) {
-  const me = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, notificationsReadAt: true } });
+  const me = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, role: true, notificationsReadAt: true, notificationsClearedAt: true } });
   if (!me) return { items: [], unread: 0 };
   await ensureDueReminders(me.id);
   const readAt = me.notificationsReadAt ?? new Date(0);
@@ -54,7 +54,10 @@ export async function getNotifications(userId: string, take = 30) {
   // Personal notifications (recipientId) only ever reach their recipient.
   const ids = await visibleGroupIds(me);
   const shared = ids === "all" ? {} : { OR: [{ groupId: { in: ids } }, { href: `/users/${me.id}` }, { action: "announcement.lab" }] };
-  const scope = { OR: [{ AND: [{ recipientId: null }, shared] }, { recipientId: me.id }] };
+  const scope = {
+    OR: [{ AND: [{ recipientId: null }, shared] }, { recipientId: me.id }],
+    ...(me.notificationsClearedAt && { createdAt: { gt: me.notificationsClearedAt } }),
+  };
   const [rows, unread] = await Promise.all([
     prisma.activity.findMany({
       where: scope,
@@ -62,7 +65,7 @@ export async function getNotifications(userId: string, take = 30) {
       take,
       include: { actor: { select: { name: true, avatarKey: true } } },
     }),
-    prisma.activity.count({ where: { ...scope, createdAt: { gt: readAt } } }),
+    prisma.activity.count({ where: { AND: [scope, { createdAt: { gt: readAt } }] } }),
   ]);
   const items: NotificationItem[] = rows.map((a) => {
     const kind = a.action.startsWith("task.due.") ? "due" : a.action === "comment.mention" ? "mention" : "activity";
