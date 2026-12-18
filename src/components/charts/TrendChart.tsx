@@ -5,7 +5,7 @@ import { Table2, LineChart } from "lucide-react";
 import type { Trend, WeekPoint } from "@/lib/dashboard";
 
 const SERIES = [
-  { key: "completed", label: "เสร็จ", color: "var(--series-done)" },
+  { key: "completed", label: "ทำเสร็จ", color: "var(--series-done)" },
   { key: "created", label: "งานใหม่", color: "var(--series-new)" },
 ] as const;
 
@@ -47,6 +47,10 @@ export function TrendChart({ trend }: { trend: Trend }) {
   }, [table]);
 
   const data: WeekPoint[] = trend[scope];
+  // Plain-language reading of the last 4 weeks: is the backlog growing or shrinking?
+  const recent = data.slice(-4);
+  const r4 = { done: recent.reduce((n, d) => n + d.completed, 0), added: recent.reduce((n, d) => n + d.created, 0) };
+  const net = r4.added - r4.done;
   const totals = { completed: data.reduce((n, d) => n + d.completed, 0), created: data.reduce((n, d) => n + d.created, 0) };
   const yTicks = useMemo(() => ticks(Math.max(...data.map((d) => Math.max(d.created, d.completed)))), [data]);
   const yMax = yTicks[yTicks.length - 1];
@@ -78,17 +82,21 @@ export function TrendChart({ trend }: { trend: Trend }) {
     <section className="card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-semibold">งานเข้า – งานเสร็จ รายสัปดาห์</h2>
+          <h2 className="font-semibold">ทำงานทันไหม?</h2>
           <p className="mt-0.5 text-xs text-neutral-500">
-            12 สัปดาห์ล่าสุด · {scope === "mine" ? "การ์ดที่คุณรับผิดชอบ" : "ทุกกลุ่มที่คุณอยู่"} · เสร็จ {totals.completed} · งานใหม่ {totals.created}
+            จำนวนงานที่ทำเสร็จ เทียบกับงานใหม่ที่เข้ามา รายสัปดาห์ · {scope === "mine" ? "เฉพาะงานที่คุณรับผิดชอบ" : "ทุกกลุ่มที่คุณอยู่"}
+          </p>
+          <p className="mt-2 text-sm text-neutral-700 dark:text-neutral-300">
+            4 สัปดาห์ล่าสุด ทำเสร็จ <b className="font-semibold">{r4.done}</b> งาน มีงานใหม่ <b className="font-semibold">{r4.added}</b> งาน ·{" "}
+            {net > 0 ? `งานค้างเพิ่มขึ้น ${net} งาน` : net < 0 ? `งานค้างลดลง ${-net} งาน` : "งานค้างเท่าเดิม"}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <div role="tablist" aria-label="ขอบเขต" className="inline-flex rounded-full bg-neutral-100 p-0.5 text-xs dark:bg-neutral-800">
             {(
               [
-                ["mine", "ของฉัน"],
-                ["all", "ทุกกลุ่ม"],
+                ["mine", "งานของฉัน"],
+                ["all", "ทั้งกลุ่ม"],
               ] as const
             ).map(([k, label]) => (
               <button
@@ -134,7 +142,7 @@ export function TrendChart({ trend }: { trend: Trend }) {
               <tr className="text-left">
                 <th className="py-2 font-medium">สัปดาห์</th>
                 <th className="py-2 text-right font-medium">งานใหม่</th>
-                <th className="py-2 text-right font-medium">เสร็จ</th>
+                <th className="py-2 text-right font-medium">ทำเสร็จ</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100 tabular-nums dark:divide-neutral-800">
@@ -155,7 +163,7 @@ export function TrendChart({ trend }: { trend: Trend }) {
             height={H + M.top + M.bottom}
             role="img"
             tabIndex={0}
-            aria-label={`กราฟเส้น 12 สัปดาห์: เสร็จรวม ${totals.completed} งานใหม่รวม ${totals.created}. ใช้ลูกศรซ้ายขวาเพื่ออ่านทีละสัปดาห์`}
+            aria-label={`กราฟเส้น 12 สัปดาห์: ทำเสร็จรวม ${totals.completed} งาน งานใหม่รวม ${totals.created} งาน ใช้ลูกศรซ้ายขวาเพื่ออ่านทีละสัปดาห์`}
             className="block overflow-visible outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/40 rounded-lg"
             onPointerMove={(e) => setHover(indexAt(e.clientX))}
             onPointerDown={(e) => setHover(indexAt(e.clientX))}

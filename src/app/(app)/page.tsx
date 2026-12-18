@@ -67,9 +67,27 @@ export default async function DashboardPage() {
   return (
     <>
       <header className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight">สวัสดี {firstName}</h1>
-        <p className="mt-1 text-sm text-neutral-500">
+        <p className="text-sm text-neutral-500">
           {now.toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Bangkok" })}
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight">สวัสดี {firstName}</h1>
+        <p className="mt-2 text-[15px] text-neutral-600 dark:text-neutral-400">
+          {open.length === 0 ? (
+            "ตอนนี้คุณไม่มีงานค้าง"
+          ) : (
+            <>
+              ตอนนี้คุณมีงานค้าง <b className="font-semibold text-neutral-900 dark:text-neutral-100">{open.length} งาน</b>
+              {overdue > 0 ? (
+                <>
+                  {" "}· เลยกำหนดแล้ว <b className="font-semibold text-red-700 dark:text-red-400">{overdue} งาน</b>
+                </>
+              ) : dueSoon > 0 ? (
+                <> · ต้องส่งภายใน 7 วัน {dueSoon} งาน</>
+              ) : (
+                <> · ยังไม่มีงานเลยกำหนด</>
+              )}
+            </>
+          )}
         </p>
       </header>
 
@@ -84,49 +102,13 @@ export default async function DashboardPage() {
         </Link>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-5">
-        {/* My work at a glance */}
-        <section className="card flex flex-col p-5 lg:col-span-2">
-          <h2 className="font-semibold">งานของฉัน</h2>
-          <div className="mt-4 flex items-end gap-3">
-            <p className="text-5xl font-semibold leading-none tracking-tight">{open.length}</p>
-            <p className="pb-1 text-sm text-neutral-500">การ์ดที่ยังไม่เสร็จ</p>
-          </div>
-
-          <dl className="mt-5 grid grid-cols-3 divide-x divide-neutral-100 border-y border-neutral-100 py-3 text-sm dark:divide-neutral-800 dark:border-neutral-800">
-            <div className="pr-3">
-              <dt className="flex items-center gap-1 text-xs text-neutral-500">
-                {overdue > 0 && <AlertCircle size={12} className="text-red-600 dark:text-red-400" aria-hidden />}
-                เลยกำหนด
-              </dt>
-              <dd className="mt-0.5 text-xl font-semibold">{overdue}</dd>
-            </div>
-            <div className="px-3">
-              <dt className="text-xs text-neutral-500">ครบกำหนดใน 7 วัน</dt>
-              <dd className="mt-0.5 text-xl font-semibold">{dueSoon}</dd>
-            </div>
-            <div className="pl-3">
-              <dt className="text-xs text-neutral-500">เสร็จใน 7 วันที่ผ่านมา</dt>
-              <dd className="mt-0.5 text-xl font-semibold">{doneThisWeek}</dd>
-            </div>
-          </dl>
-
-          <div className="mt-5">
-            <p className="mb-2 text-xs text-neutral-500">การ์ดของฉันแยกตามขั้นตอน</p>
-            <StatusBar counts={myCounts} label="การ์ดของฉันแยกตามขั้นตอน" />
-          </div>
-
-          <Link href="/my-tasks" className="mt-auto inline-flex items-center gap-1 pt-5 text-sm text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100">
-            ดูงานของฉันทั้งหมด <ArrowRight size={14} />
-          </Link>
-        </section>
-
+      <div className="grid items-start gap-6 lg:grid-cols-5">
         {/* Next up */}
         <section className="card p-5 lg:col-span-3">
-          <h2 className="font-semibold">ทำต่อ</h2>
-          <p className="mt-0.5 text-xs text-neutral-500">เรียงจากเลยกำหนด → ใกล้กำหนด → ที่เหลือ</p>
+          <h2 className="font-semibold">งานที่ควรทำก่อน</h2>
+          <p className="mt-0.5 text-xs text-neutral-500">เรียงตามกำหนดส่ง งานที่เลยกำหนดอยู่บนสุด · กดเพื่อเปิดงาน</p>
           {nextUp.length === 0 ? (
-            <p className="py-12 text-center text-sm text-neutral-400">ไม่มีงานค้าง</p>
+            <p className="py-12 text-center text-sm text-neutral-400">ไม่มีงานค้าง เมื่อมีคนมอบหมายงานให้คุณ งานจะขึ้นที่นี่</p>
           ) : (
             <ul className="mt-3 divide-y divide-neutral-100 dark:divide-neutral-800">
               {nextUp.map((t) => {
@@ -159,6 +141,42 @@ export default async function DashboardPage() {
             </ul>
           )}
         </section>
+        {/* My work at a glance */}
+        <section className="card p-5 lg:col-span-2">
+          <h2 className="font-semibold">สรุปงานของฉัน</h2>
+          <div className="mt-4 flex items-end gap-3">
+            <p className="text-5xl font-semibold leading-none tracking-tight">{open.length}</p>
+            <p className="pb-1 text-sm text-neutral-500">งานที่ยังไม่เสร็จ</p>
+          </div>
+
+          <dl className="mt-5 grid grid-cols-3 divide-x divide-neutral-100 border-y border-neutral-100 py-3 text-sm dark:divide-neutral-800 dark:border-neutral-800">
+            <div className="pr-3">
+              <dt className="flex items-center gap-1 text-xs text-neutral-500">
+                {overdue > 0 && <AlertCircle size={12} className="text-red-600 dark:text-red-400" aria-hidden />}
+                เลยกำหนดแล้ว
+              </dt>
+              <dd className="mt-0.5 text-xl font-semibold">{overdue}</dd>
+            </div>
+            <div className="px-3">
+              <dt className="text-xs text-neutral-500">ต้องส่งใน 7 วันข้างหน้า</dt>
+              <dd className="mt-0.5 text-xl font-semibold">{dueSoon}</dd>
+            </div>
+            <div className="pl-3">
+              <dt className="text-xs text-neutral-500">ทำเสร็จใน 7 วันที่ผ่านมา</dt>
+              <dd className="mt-0.5 text-xl font-semibold">{doneThisWeek}</dd>
+            </div>
+          </dl>
+
+          <div className="mt-5">
+            <p className="mb-2 text-xs text-neutral-500">งานทั้งหมดของฉันอยู่ขั้นไหนบ้าง (รวมที่เสร็จแล้ว)</p>
+            <StatusBar counts={myCounts} label="งานทั้งหมดของฉันแยกตามขั้นตอน" />
+          </div>
+
+          <Link href="/my-tasks" className="mt-5 inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100">
+            ดูงานของฉันทั้งหมด <ArrowRight size={14} />
+          </Link>
+        </section>
+
       </div>
 
       <div className="mt-6">
@@ -168,7 +186,10 @@ export default async function DashboardPage() {
       {/* Projects: one meter per group */}
       <section className="card mt-6 p-5">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold">ความคืบหน้าแต่ละโปรเจ็ค</h2>
+          <div>
+            <h2 className="font-semibold">ความคืบหน้าแต่ละโปรเจ็ค</h2>
+            <p className="mt-0.5 text-xs text-neutral-500">งานที่เสร็จแล้ว เทียบกับงานทั้งหมดในโปรเจ็ค</p>
+          </div>
           <Link href="/groups" className="text-sm text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100">
             ดูทั้งหมด
           </Link>
@@ -185,8 +206,8 @@ export default async function DashboardPage() {
                 <li key={g.id}>
                   <Link
                     href={`/groups/${g.id}`}
-                    className="-mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-xl px-2 py-3 transition hover:bg-neutral-50 sm:grid-cols-[14rem_minmax(0,1fr)_5.5rem] dark:hover:bg-neutral-800/50"
-                    title={`${g.name}: เสร็จ ${doneN} จาก ${total} การ์ด`}
+                    className="-mx-2 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 rounded-xl px-2 py-3 transition hover:bg-neutral-50 sm:grid-cols-[14rem_minmax(0,1fr)_7rem] dark:hover:bg-neutral-800/50"
+                    title={`${g.name}: เสร็จ ${doneN} จาก ${total} งาน`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${groupColor(g.color).dot}`} />
@@ -198,7 +219,7 @@ export default async function DashboardPage() {
                     <span className="text-right text-sm">
                       <span className="font-semibold tabular-nums">{pct}%</span>
                       <span className="ml-1.5 text-xs text-neutral-500 tabular-nums">
-                        {doneN}/{total}
+                        {doneN}/{total} งาน
                       </span>
                     </span>
                   </Link>
