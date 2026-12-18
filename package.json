@@ -12,7 +12,8 @@
     "postinstall": "prisma generate",
     "demo:logins": "tsx prisma/demo-logins.ts",
     "demo:daily": "tsx prisma/demo-daily.ts",
-    "db:migrate": "prisma migrate dev"
+    "db:migrate": "prisma migrate dev",
+    "demo:history": "tsx prisma/demo-history.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

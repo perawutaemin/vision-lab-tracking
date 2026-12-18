@@ -66,6 +66,8 @@ model Task {
   createdById String?
   createdBy   User?     @relation("TaskCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   dueDate     DateTime?
+  /// When the card last entered Done (null while not done). Drives the dashboard charts.
+  completedAt DateTime?
   attachments Attachment[]
   comments    Comment[]
   /// ผู้รับผิดชอบ (several people can share a card)
@@ -73,6 +75,8 @@ model Task {
   checklist   ChecklistItem[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+
+  @@index([completedAt])
 }
 
 model Attachment {

@@ -35,3 +35,30 @@ body { @apply bg-white text-neutral-900 antialiased dark:bg-neutral-900 dark:tex
   to { transform: none; opacity: 1; }
 }
 .peek-in { animation: peek-in 160ms ease-out; }
+
+/* Dashboard chart tokens (validated with the dataviz palette checks: light + dark). */
+:root {
+  --chart-surface: #ffffff;
+  --chart-grid: #ececec;
+  --chart-axis: #737373;
+  --series-done: #257de0;
+  --series-new: #f47230;
+  /* Ordinal progress ramp, To Do → Done (one hue, light → dark). */
+  --progress-1: #84b9f3;
+  --progress-2: #519ced;
+  --progress-3: #2370cd;
+  --progress-4: #0f4a96;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --chart-surface: #171717;
+    --chart-grid: #2e2e2e;
+    --chart-axis: #a3a3a3;
+    --series-done: #338ced;
+    --series-new: #e76624;
+    --progress-1: #1757ac;
+    --progress-2: #2370cd;
+    --progress-3: #519ced;
+    --progress-4: #9dc8f7;
+  }
+}

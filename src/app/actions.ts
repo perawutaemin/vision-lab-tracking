@@ -296,6 +296,7 @@ export async function createTask(input: {
     data: {
       title,
       status: input.status,
+      completedAt: input.status === "DONE" ? new Date() : null,
       position: (last?.position ?? 0) + 1,
       groupId: input.groupId,
       assigneeId: input.assigneeId,
@@ -444,7 +445,8 @@ export async function moveTask(taskId: string, status: string, position: number)
   await assertGroup(me, await taskGroup(taskId), canUseBoard);
   if (!isStatus(status) || !Number.isFinite(position)) return;
   const before = await prisma.task.findUnique({ where: { id: taskId }, select: { status: true } });
-  const task = await prisma.task.update({ where: { id: taskId }, data: { status, position }, select: { title: true, groupId: true } });
+  const completedAt = before?.status === status ? undefined : status === "DONE" ? new Date() : null;
+  const task = await prisma.task.update({ where: { id: taskId }, data: { status, position, completedAt }, select: { title: true, groupId: true } });
   // Reordering within a column is noise; only log real status changes.
   if (before && before.status !== status) {
     await logActivity(me.id, "task.moved", `ย้าย ${q(task.title)} จาก ${statusLabel(before.status)} ไป ${statusLabel(status)}`, groupHref(task.groupId), task.groupId);
