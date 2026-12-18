@@ -158,11 +158,11 @@ export default async function DashboardPage() {
               <dd className="mt-0.5 text-xl font-semibold">{overdue}</dd>
             </div>
             <div className="px-3">
-              <dt className="text-xs text-neutral-500">ต้องส่งใน 7 วันข้างหน้า</dt>
+              <dt className="text-xs text-neutral-500" title="ครบกำหนดภายใน 7 วันข้างหน้า">ต้องส่งใน 7 วัน</dt>
               <dd className="mt-0.5 text-xl font-semibold">{dueSoon}</dd>
             </div>
             <div className="pl-3">
-              <dt className="text-xs text-neutral-500">ทำเสร็จใน 7 วันที่ผ่านมา</dt>
+              <dt className="text-xs text-neutral-500" title="ทำเสร็จในช่วง 7 วันที่ผ่านมา">เสร็จ 7 วันล่าสุด</dt>
               <dd className="mt-0.5 text-xl font-semibold">{doneThisWeek}</dd>
             </div>
           </dl>
